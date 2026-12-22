@@ -11,43 +11,43 @@ BASE_ARGS = [
     "--mask_ratio", "0.2", "--time_prob", "0.4",
 ]
 
-DYNAMIC_INTENSITY_ARGS = [
-    "--use_dynamic_behavior_intensity", "true",
-    "--dynamic_intensity_alpha_max", "0.05",
-    "--dynamic_intensity_alpha_init", "0.005",
-    "--dynamic_intensity_dropout", "0.1",
-    "--dynamic_intensity_temperature", "1.0",
-    "--dynamic_intensity_centering", "true",
-    "--dynamic_intensity_use_behavior_similarity", "true",
-    "--dynamic_behavior_similarity_alpha_max", "0.05",
-    "--dynamic_behavior_similarity_alpha_init", "0.005",
+JOINT_BIAS_ARGS = [
+    "--use_joint_bias", "true",
+    "--joint_bias_max", "0.05",
+    "--joint_bias_init", "0.005",
+    "--joint_bias_dropout", "0.1",
+    "--joint_bias_temperature", "1.0",
+    "--joint_bias_centering", "true",
+    "--use_behavior_relation", "true",
+    "--behavior_relation_max", "0.05",
+    "--behavior_relation_init", "0.005",
 ]
 
-SOFT_DYNAMIC_INTENSITY_ARGS = [
-    "--use_dynamic_behavior_intensity", "true",
-    "--dynamic_intensity_alpha_max", "0.03",
-    "--dynamic_intensity_alpha_init", "0.0",
-    "--dynamic_intensity_dropout", "0.1",
-    "--dynamic_intensity_temperature", "1.0",
-    "--dynamic_intensity_centering", "true",
-    "--dynamic_intensity_use_behavior_similarity", "true",
-    "--dynamic_behavior_similarity_alpha_max", "0.03",
-    "--dynamic_behavior_similarity_alpha_init", "0.0",
+LOW_AMPLITUDE_BIAS_ARGS = [
+    "--use_joint_bias", "true",
+    "--joint_bias_max", "0.03",
+    "--joint_bias_init", "0.0",
+    "--joint_bias_dropout", "0.1",
+    "--joint_bias_temperature", "1.0",
+    "--joint_bias_centering", "true",
+    "--use_behavior_relation", "true",
+    "--behavior_relation_max", "0.03",
+    "--behavior_relation_init", "0.0",
 ]
 
 _TIME = [
-    "--use_time", "true", "--time_module", "tcbim",
+    "--use_time", "true", "--time_module", "tfa",
     "--time_integration_stage", "early", "--time_model_type", "interval",
     "--time_bucket_boundaries", "0,60,600,3600,21600,86400",
 ]
 TIME_ARGS = {
-    "tcbim_tdbia": [
-        *_TIME, "--tcbim_alpha", "0.1", "--tcbim_gate_bias", "-1.0",
-        "--tcbim_context_encoder", "mlp", *DYNAMIC_INTENSITY_ARGS,
+    "standard": [
+        *_TIME, "--tfa_alpha", "0.1", "--tfa_gate_bias", "-1.0",
+        "--tfa_context_encoder", "mlp", *JOINT_BIAS_ARGS,
     ],
-    "tcbim_tdbia_soft_alpha003": [
-        *_TIME, "--trade_off", "0.95", "--tcbim_alpha", "0.03",
-        "--tcbim_gate_bias", "-2.5", "--tcbim_context_encoder", "mlp",
-        *SOFT_DYNAMIC_INTENSITY_ARGS,
+    "low_amplitude": [
+        *_TIME, "--trade_off", "0.95", "--tfa_alpha", "0.03",
+        "--tfa_gate_bias", "-2.5", "--tfa_context_encoder", "mlp",
+        *LOW_AMPLITUDE_BIAS_ARGS,
     ],
 }

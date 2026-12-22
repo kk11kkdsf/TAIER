@@ -9,16 +9,16 @@ import subprocess
 import sys
 import uuid
 
-from .profiles import (DATASETS, FULL_METHODS, TIME_CAPS, arguments_to_options,
-                       BASE_ARGS, DYNAMIC_INTENSITY_ARGS, TIME_ARGS)
+from .profiles import (DATASETS, DATASET_PROFILES, TIME_CAPS, arguments_to_options,
+                       BASE_ARGS, JOINT_BIAS_ARGS, TIME_ARGS)
 from . import suite
 
 ROOT = Path(__file__).resolve().parents[3]
-PARENT = ROOT / 'run/s2_suite_v1'
+PARENT = ROOT / 'run/sensitivity'
 AXES = ('alpha', 'rank')
 DEFAULT_ALPHA = dict(zip(DATASETS, (.1, .03, .03)))
 TRAINER = 'app.business.experiments.sensitivity_trainer'
-SUMMARY_FIELDS = ['axis', 'level', 'tcbim_alpha', 'interval_rank', 'parameter_total',
+SUMMARY_FIELDS = ['axis', 'level', 'tfa_alpha', 'interval_rank', 'parameter_total',
                   'parameter_trainable', 'parameter_interval', 'train_eval_seconds',
                   'peak_cuda_allocated_bytes']
 OPERATIONAL = {'output_dir', 'run_dir', 'experiment_tag', 'trainer', 'config_files',
@@ -30,21 +30,25 @@ def references():
     return {row['dataset']: row for row in json.loads(path.read_text(encoding='utf-8'))['records']}
 
 
+def configuration_tag(axis, level):
+    return 'default' if axis == 'default' else f'{axis}_{level}'
+
+
 def build_command(dataset, axis, level, run_root, no_cuda=False, seed=2023):
     if dataset not in DATASETS or axis not in (*AXES, 'default'):
-        raise ValueError('Unknown dataset or S2 axis')
+        raise ValueError('Unknown dataset or Sensitivity axis')
     if (axis == 'default' and level != 'default') or (axis in AXES and level not in {'low', 'high'}):
-        raise ValueError('Invalid S2 level')
-    options = arguments_to_options([*BASE_ARGS, *DYNAMIC_INTENSITY_ARGS, *TIME_ARGS[FULL_METHODS[dataset]]])
+        raise ValueError('Invalid Sensitivity level')
+    options = arguments_to_options([*BASE_ARGS, *JOINT_BIAS_ARGS, *TIME_ARGS[DATASET_PROFILES[dataset]]])
     alpha = DEFAULT_ALPHA[dataset] * ({'low': .5, 'high': 2}[level] if axis == 'alpha' else 1)
     rank = {'low': 8, 'high': 32}[level] if axis == 'rank' else 16
     options.update({'--dataset': dataset, '--seed': str(seed), '--max_epochs': '150',
         '--max_time': str(TIME_CAPS[dataset]), '--model': 'model.model', '--trainer': TRAINER,
-        '--experiment_tag': f's2_{axis}_{level}', '--output_dir': str(Path(run_root) / 'checkpoints'),
+        '--experiment_tag': configuration_tag(axis, level), '--output_dir': str(Path(run_root) / 'checkpoints'),
         '--run_dir': str(Path(run_root) / 'logs'), '--use_time': 'true',
-        '--time_integration_stage': 'early', '--use_dynamic_behavior_intensity': 'true',
-        '--independent_behavior_relation': 'false', '--tdbia_evidence': 'interval',
-        '--interval_rank': str(rank), '--tcbim_alpha': str(alpha)})
+        '--time_integration_stage': 'early', '--use_joint_bias': 'true',
+        '--independent_behavior_relation': 'false', '--iega_evidence': 'interval',
+        '--interval_rank': str(rank), '--tfa_alpha': str(alpha)})
     if no_cuda:
         options['--no_cuda'] = None
     command = [sys.executable, '-B', '-u', 'main.py']
@@ -56,21 +60,21 @@ def build_command(dataset, axis, level, run_root, no_cuda=False, seed=2023):
 
 
 def build_jobs(root, run_id, datasets=DATASETS, axes=AXES, include_defaults=False, no_cuda=False, seed=2023):
-    base = Path(root) / 'run/s2_suite_v1' / run_id
+    base = Path(root) / 'run/sensitivity' / run_id
     jobs = []
     cells = [(axis, level) for axis in axes for level in ('low', 'high')]
     if include_defaults:
         cells = [('default', 'default'), *cells]
     for axis, level in cells:
         for dataset in datasets:
-            control = f's2_{axis}_{level}'
+            control = configuration_tag(axis, level)
             name = f'{dataset}.{control}.seed{seed}'
             path = base / name
             command = build_command(dataset, axis, level, path, no_cuda, seed)
             options = arguments_to_options(command[4:])
-            jobs.append(dict(name=name, experiment='S2', control=control, axis=axis, level=level,
+            jobs.append(dict(name=name, experiment='sensitivity', control=control, axis=axis, level=level,
                 dataset=dataset, seed=seed, status='queued', path=str(path), command=command,
-                tcbim_alpha=float(options['--tcbim_alpha']), interval_rank=int(options['--interval_rank'])))
+                tfa_alpha=float(options['--tfa_alpha']), interval_rank=int(options['--interval_rank'])))
     return jobs
 
 
@@ -80,7 +84,7 @@ def validate_command(job, reference):
     after = arguments_to_options(job['command'][4:])
     allowed = {'--' + key for key in OPERATIONAL} | {'--model'}
     if job['axis'] in AXES:
-        allowed.add('--tcbim_alpha' if job['axis'] == 'alpha' else '--interval_rank')
+        allowed.add('--tfa_alpha' if job['axis'] == 'alpha' else '--interval_rank')
     differences = {}
     for key in before.keys() | after.keys():
         if key in allowed:
@@ -96,34 +100,34 @@ def validate_command(job, reference):
     if differences:
         raise ValueError('Profile mismatch: ' + json.dumps(differences))
     if after['--model'] != 'model.model' or after['--trainer'] != TRAINER:
-        raise ValueError('S2 must use the unmodified Full model and the record-only trainer')
+        raise ValueError('Sensitivity must use the unmodified Full model and the record-only trainer')
     if int(after['--seed']) != job['seed']:
-        raise ValueError('S2 job seed does not match command')
+        raise ValueError('Sensitivity job seed does not match command')
 
 
 def validate_resolved_config(config):
     """Runs after real data preparation; checks inherited YAML settings and data dimensions too."""
-    if config['dataset'].startswith('KUA_SYNTHETIC_S2'):
+    if config['dataset'].startswith('KUA_SYNTHETIC_SENSITIVITY'):
         return {'scope': 'synthetic_software_verification_only'}
     record = references()[config['dataset']]
     tag = config.get('experiment_tag', '')
     allowed = set(OPERATIONAL)
-    if tag == 's2_alpha_low' or tag == 's2_alpha_high':
-        allowed.add('tcbim_alpha')
-    elif tag == 's2_rank_low' or tag == 's2_rank_high':
+    if tag in {'alpha_low', 'alpha_high'}:
+        allowed.add('tfa_alpha')
+    elif tag in {'rank_low', 'rank_high'}:
         allowed.add('interval_rank')
-    elif tag != 's2_default_default':
-        raise ValueError('Unknown S2 experiment tag')
-    expected_alpha = DEFAULT_ALPHA[config['dataset']] * (.5 if tag == 's2_alpha_low' else 2 if tag == 's2_alpha_high' else 1)
-    expected_rank = 8 if tag == 's2_rank_low' else 32 if tag == 's2_rank_high' else 16
-    if config.get('tcbim_alpha') != expected_alpha or config.get('interval_rank') != expected_rank:
-        raise ValueError('Configuration is outside the fixed S2 grid')
+    elif tag != 'default':
+        raise ValueError('Unknown Sensitivity experiment tag')
+    expected_alpha = DEFAULT_ALPHA[config['dataset']] * (.5 if tag == 'alpha_low' else 2 if tag == 'alpha_high' else 1)
+    expected_rank = 8 if tag == 'rank_low' else 32 if tag == 'rank_high' else 16
+    if config.get('tfa_alpha') != expected_alpha or config.get('interval_rank') != expected_rank:
+        raise ValueError('Configuration is outside the fixed Sensitivity grid')
     differences = {key: [value, config.get(key)] for key, value in record['resolved_config'].items()
                    if key not in allowed and config.get(key) != value}
     if differences:
         raise ValueError('Resolved configuration mismatch: ' + json.dumps(differences))
     return dict(passed=True, reference=record['provenance'],
-                varying_parameter='tcbim_alpha' if 'alpha' in tag else 'interval_rank' if 'rank' in tag else None)
+                varying_parameter='tfa_alpha' if 'alpha' in tag else 'interval_rank' if 'rank' in tag else None)
 
 
 def prepare_references(base, datasets):
@@ -146,13 +150,13 @@ def finalize_job(job):
     cost = json.loads((directory / 'runtime_cost.json').read_text(encoding='utf-8'))
     job.update({key: cost.get(key) for key in SUMMARY_FIELDS if key in cost})
     job['selected_validation_metrics_full_precision'] = metrics
-    # A silent loss of precise records must not be marked a completed S2 run.
+    # A silent loss of precise records must not be marked a completed Sensitivity run.
     if not job.get('test_metrics_full_precision'):
         raise ValueError('Missing full-precision test metrics')
 
 
 def monitor_cli():
-    parser = argparse.ArgumentParser(description='Unified S2 progress and live logs; Ctrl+C stops monitoring only')
+    parser = argparse.ArgumentParser(description='Unified Sensitivity progress and live logs; Ctrl+C stops monitoring only')
     parser.add_argument('--run-id')
     parser.add_argument('--once', action='store_true')
     parser.add_argument('--tail-lines', type=int, default=40)
@@ -196,13 +200,13 @@ def cli():
         suite.preflight(args)
     except ValueError as error:
         parser.error(str(error))
-    settings = dict(vars(args), protocol='s2-sensitivity-v1', summary_fields=SUMMARY_FIELDS,
-        description='S2: alpha=0.5x/2x at rank16; rank=8/32 at default alpha.')
+    settings = dict(vars(args), protocol='sensitivity', summary_fields=SUMMARY_FIELDS,
+        description='Sensitivity: alpha=0.5x/2x at rank16; rank=8/32 at default alpha.')
     if args.background:
         directory = PARENT / 'launchers'
         directory.mkdir(parents=True, exist_ok=True)
         log_path = directory / (run_id + '.log')
-        command = [sys.executable, '-B', '-u', str(ROOT / 'scripts/run_s2_suite.py'), '--execute',
+        command = [sys.executable, '-B', '-u', str(ROOT / 'scripts/run_sensitivity.py'), '--execute',
                    '--run-id', run_id, '--datasets', *args.datasets, '--axes', *args.axes, '--seed', str(args.seed)]
         for flag in ('include_defaults', 'no_cuda', 'fail_fast'):
             if getattr(args, flag):
@@ -211,7 +215,7 @@ def cli():
         with log_path.open('x', encoding='utf-8') as handle:
             child = subprocess.Popen(command, cwd=ROOT, env=suite.environment(args.seed), stdin=subprocess.DEVNULL,
                                      stdout=handle, stderr=subprocess.STDOUT, **options)
-        print(f'Background S2 PID={child.pid}; run-id={run_id}; launcher log={log_path}', flush=True)
+        print(f'Background Sensitivity PID={child.pid}; run-id={run_id}; launcher log={log_path}', flush=True)
         if args.watch:
             raise SystemExit(suite.watch(run_id, parent=PARENT, expected_pid=child.pid))
         return

@@ -5,7 +5,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from model.interval_evidence import IntervalRelationEvidence
+from model.interval_evidence import IntervalEvidence
 
 
 PRIME = 2147483647
@@ -92,7 +92,7 @@ class SemanticCapacityControl(nn.Module):
         return behavior_emb + (times >= 0).unsqueeze(-1).to(delta.dtype) * gate.sigmoid() * delta
 
 
-class MatchedPrefixEvidence(IntervalRelationEvidence):
+class MatchedPrefixEvidence(IntervalEvidence):
     """Same rank/parameters as interval; replace only the witness location rule."""
     def __init__(self, head_dim, num_heads, rank=16, seed=82023):
         super().__init__(head_dim, num_heads, rank=rank, variant='interval')

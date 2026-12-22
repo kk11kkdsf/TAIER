@@ -1,4 +1,4 @@
-"""Register checkpoint pairs from completed, real public training runs."""
+"""Register trained TAIER and TAIER-Endpoint checkpoints."""
 import argparse
 import hashlib
 import json
@@ -24,12 +24,12 @@ def build_records(run_dir, seed):
         checkpoint = checkpoint_files[0]
         full = method == 'taier'
         if (cfg['dataset'] != job['dataset'] or cfg['seed'] != seed or not cfg['use_time'] or
-                not cfg['use_dynamic_behavior_intensity'] or cfg['tdbia_evidence'] != ('interval' if full else 'off')):
+                not cfg['use_joint_bias'] or cfg['iega_evidence'] != ('interval' if full else 'off')):
             raise ValueError(f'Configuration mismatch: {path}')
         metrics = job['final_metrics']
         for key in ('output_dir', 'run_dir', 'checkpoint_path'):
             cfg.pop(key, None)
-        records.append(dict(dataset=cfg['dataset'],variant='full' if full else 'endpoint_full',
+        records.append(dict(dataset=cfg['dataset'],variant=method,
                             config=cfg,checkpoint=str(checkpoint),
                             checkpoint_sha256=hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
                             expected_metrics={key:f'{float(metrics[key]):.4f}' for key in METRICS},
@@ -51,8 +51,8 @@ def cli():
         if len(set(identities)) != len(identities):
             raise ValueError('Duplicate checkpoint for dataset and variant')
         for dataset in {r['dataset'] for r in records}:
-            if dataset not in DATASETS or {(d,v) for d,v in identities if d == dataset} != {(dataset,'full'),(dataset,'endpoint_full')}:
-                raise ValueError('Require a trained Full and Endpoint pair for '+dataset)
+            if dataset not in DATASETS or {(d,v) for d,v in identities if d == dataset} != {(dataset,'taier'),(dataset,'taier-endpoint')}:
+                raise ValueError('Require a trained TAIER and TAIER-Endpoint pair for '+dataset)
         with args.output.open('x', encoding='utf-8') as handle:
             json.dump(dict(seed=args.seed,records=records),handle,indent=2)
     except (OSError, ValueError, KeyError) as error:

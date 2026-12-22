@@ -13,7 +13,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from datasets import BehaviorSetSequentialRecDataset
-from model.model import BLADE
+from model.model import TAIER
 from module import MultiHeadAttention
 from utils import data_partition, setup_global_seed
 
@@ -37,7 +37,7 @@ def write_csv(path, rows):
 def checkpoint_records():
     path = Path(os.environ.get('TAIER_CHECKPOINT_MANIFEST', ROOT / 'config/evaluation_checkpoints.local.json'))
     if not path.is_file():
-        raise ValueError('Missing evaluation checkpoint manifest. Run scripts/register_evaluation.py after training TAIER and TAIER-Endpoint.')
+        raise ValueError('Missing evaluation checkpoint manifest. Run scripts/register_checkpoints.py after training TAIER and TAIER-Endpoint.')
     return json.loads(path.read_text(encoding='utf-8'))['records']
 
 
@@ -45,7 +45,7 @@ def instantiate(record, output, cpu=False):
     cfg = copy.deepcopy(record['config'])
     cfg.update(output_dir=str(output), run_dir=str(output), cuda_condition=torch.cuda.is_available() and not cpu)
     setup_global_seed(cfg['seed'])
-    model = BLADE(cfg).to('cuda' if cfg['cuda_condition'] else 'cpu')
+    model = TAIER(cfg).to('cuda' if cfg['cuda_condition'] else 'cpu')
     path = ROOT / record['checkpoint']
     if hashlib.sha256(path.read_bytes()).hexdigest() != record['checkpoint_sha256']:
         raise ValueError('Checkpoint SHA-256 mismatch: ' + str(path))
@@ -144,7 +144,7 @@ def group(value, thresholds):
 def analyze(dataset, output, cpu=False, batch_size=32):
     output = Path(output)
     records = {r['variant']:r for r in checkpoint_records() if r['dataset']==dataset}
-    model, cfg = instantiate(records['full'], output, cpu)
+    model, cfg = instantiate(records['taier'], output, cpu)
     device = next(model.parameters()).device
     data = data_partition(dataset)
     assert (max(data[4]),max(data[5]),data[6]) == (cfg['user_num'],cfg['item_num'],cfg['behavior_types'])
@@ -161,7 +161,7 @@ def analyze(dataset, output, cpu=False, batch_size=32):
     capture, statistics = Capture(model), WeightedStats()
     rows = []
     pair_count, nonempty_count, witness_count, empty_correction_max = 0,0,0,0.
-    checkpoint_hash = records['full']['checkpoint_sha256']
+    checkpoint_hash = records['taier']['checkpoint_sha256']
     try:
         with torch.no_grad():
             for batch_index, cpu_batch in enumerate(loader):
@@ -214,15 +214,15 @@ def analyze(dataset, output, cpu=False, batch_size=32):
                         full_top20_rank=int(on[0][n]),interval_off_top20_rank=int(off[0][n]),
                         full_catalog_rank=int(on[1][n]),interval_off_catalog_rank=int(off[1][n]),
                         full_target_masked=bool(on[2][n]),interval_off_target_masked=bool(off[2][n])))
-                print(f'R3/G1 {dataset}: batch {batch_index+1}/{len(loader)}',flush=True)
+                print(f'Group analysis {dataset}: batch {batch_index+1}/{len(loader)}',flush=True)
     finally:
         capture.close()
     native = metrics([r['full_top20_rank'] for r in rows])
     for key,value in native.items():
-        assert f'{value:.4f}' == records['full']['expected_metrics'][key], (key,value,records['full']['expected_metrics'][key])
-    assert hashlib.sha256((ROOT / records['full']['checkpoint']).read_bytes()).hexdigest() == checkpoint_hash
+        assert f'{value:.4f}' == records['taier']['expected_metrics'][key], (key,value,records['taier']['expected_metrics'][key])
+    assert hashlib.sha256((ROOT / records['taier']['checkpoint']).read_bytes()).hexdigest() == checkpoint_hash
     # Independently trained endpoint checkpoint, strictly loaded and evaluated. Never call interval-off a retrained ablation.
-    endpoint, endpoint_cfg = instantiate(records['endpoint_full'], output, cpu)
+    endpoint, endpoint_cfg = instantiate(records['taier-endpoint'], output, cpu)
     endpoint_ranks = {}
     with torch.no_grad():
         for cpu_batch in loader:
@@ -230,7 +230,7 @@ def analyze(dataset, output, cpu=False, batch_size=32):
             ranks = output_ranks(endpoint,endpoint(batch[0],batch[1],batch[3],batch[2],batch[5]),batch)[0]
             endpoint_ranks.update({int(u):int(r) for u,r in zip(cpu_batch[0],ranks)})
     for row in rows:
-        row['endpoint_full_top20_rank'] = endpoint_ranks[row['uid']]
+        row['taier_endpoint_top20_rank'] = endpoint_ranks[row['uid']]
     grouped = []
     for dimension in ('frequency_group','richness_group'):
         for name in ('unseen','low','middle','high'):
@@ -239,14 +239,14 @@ def analyze(dataset, output, cpu=False, batch_size=32):
                 continue
             result = dict(dimension=dimension,group=name,n=len(selected),
                 mean_history_length=float(np.mean([r['history_length'] for r in selected])))
-            for tag,key in [('full','full_top20_rank'),('same_weight_interval_off','interval_off_top20_rank'),('trained_endpoint','endpoint_full_top20_rank')]:
+            for tag,key in [('full','full_top20_rank'),('same_weight_interval_off','interval_off_top20_rank'),('trained_endpoint','taier_endpoint_top20_rank')]:
                 result.update({tag+'_'+k:v for k,v in metrics([r[key] for r in selected]).items()})
             grouped.append(result)
     ranks_on=np.array([r['full_catalog_rank'] for r in rows]);ranks_off=np.array([r['interval_off_catalog_rank'] for r in rows])
     result = dict(dataset=dataset,n=len(rows),full_metrics=native,
         same_weight_interval_off_metrics=metrics([r['interval_off_top20_rank'] for r in rows]),
-        trained_endpoint_metrics=metrics([r['endpoint_full_top20_rank'] for r in rows]),
-        trained_endpoint_config_source=records['endpoint_full']['configuration_source'],
+        trained_endpoint_metrics=metrics([r['taier_endpoint_top20_rank'] for r in rows]),
+        trained_endpoint_config_source=records['taier-endpoint']['configuration_source'],
         nonempty_interval_pair_fraction=nonempty_count/pair_count if pair_count else 0,
         mean_witnesses_per_historical_pair=witness_count/pair_count if pair_count else 0,
         valid_historical_pairs=pair_count,process_statistics=statistics.result(),

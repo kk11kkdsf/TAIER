@@ -7,11 +7,11 @@ import os
 import hashlib
 import json
 from module import *
-from model.interval_evidence import IntervalRelationEvidence
+from model.interval_evidence import IntervalEvidence
 from time_utils import (
-    DynamicBehaviorIntensityBias,
+    JointRelationBias,
     TimeAwareFusion,
-    TemporalBehaviorIntentModulator,
+    TemporalFeedbackAdaptation,
 )
     
 class BasicModel(nn.Module):
@@ -48,12 +48,12 @@ class BasicModel(nn.Module):
         self.no = config['no']
         self.model_name = str(self.__class__.__name__)
         intensity_tag = ""
-        if config.get('use_dynamic_behavior_intensity', False):
+        if config.get('use_joint_bias', False):
             intensity_tag = (
-                f"tdbia=True."
-                f"da={config.get('dynamic_intensity_alpha_max', 0.05)}."
-                f"di={config.get('dynamic_intensity_alpha_init', 0.0)}."
-                f"dc={config.get('dynamic_intensity_centering', True)}."
+                f"joint_bias=True."
+                f"da={config.get('joint_bias_max', 0.05)}."
+                f"di={config.get('joint_bias_init', 0.0)}."
+                f"dc={config.get('joint_bias_centering', True)}."
             )
         fname = f"{self.model_name}_model.dataset={config['dataset']}." \
                 f"hs={config['num_heads']}.es={config['num_experts']}.nb={config['num_blocks']}." \
@@ -164,9 +164,9 @@ class EarlyModel(nn.Module):
         hidden_states=self.transformer(hidden_states,attn_mask)
         return hidden_states
     
-class BLADE(BasicModel):
+class TAIER(BasicModel):
     def __init__(self,config):
-        super(BLADE, self).__init__(config=config)
+        super(TAIER, self).__init__(config=config)
         self.trade_off = config['trade_off']
         # Add behavior prediction head
         self.emb_layernorm = nn.LayerNorm(self.hidden_dims, eps=config.get('layer_norm_eps', 1e-12))
@@ -179,8 +179,8 @@ class BLADE(BasicModel):
         self.emb_dropout = nn.Dropout(p=self.dropout_rate)
         self.use_time = config.get('use_time', True)
         self.time_module = config.get('time_module', 'tsape').lower()
-        if self.time_module not in {'tsape', 'tcbim'}:
-            raise ValueError("time_module must be one of: tsape, tcbim")
+        if self.time_module not in {'tsape', 'tfa'}:
+            raise ValueError("time_module must be one of: tsape, tfa")
         self.time_model_type = config.get('time_model_type', 'interval')
         self.time_integration_stage = config.get('time_integration_stage', 'early').lower()
         if self.time_integration_stage not in {'early', 'mid', 'both', 'none'}:
@@ -195,40 +195,39 @@ class BLADE(BasicModel):
         )
         self.time_fusion_early = TimeAwareFusion(**time_fusion_kwargs)
         self.time_fusion_mid = TimeAwareFusion(**time_fusion_kwargs)
-        self.tc_bim = TemporalBehaviorIntentModulator(
+        # Preserve registered submodule names for checkpoint compatibility.
+        self.tc_bim = TemporalFeedbackAdaptation(
             hidden_size=self.hidden_dims,
             max_time=config.get('max_time', config.get('time_max', 3000.0)),
             boundaries=config.get('time_bucket_boundaries', [0, 60, 600, 3600, 21600, 86400]),
-            alpha=config.get('tcbim_alpha', 0.1),
-            gate_bias=config.get('tcbim_gate_bias', -2.0),
+            alpha=config.get('tfa_alpha', 0.1),
+            gate_bias=config.get('tfa_gate_bias', -2.0),
             layer_norm_eps=config.get('layer_norm_eps', 1e-12),
             dropout_prob=config.get('time_dropout', 0.0),
-            context_encoder_type=config.get('tcbim_context_encoder', 'mlp'),
+            context_encoder_type=config.get('tfa_context_encoder', 'mlp'),
             num_heads=config.get('transformer_num_heads', config.get('num_heads', 1)),
-            conditioning_mode=config.get('tcbim_conditioning', 'full'),
+            conditioning_mode=config.get('tfa_conditioning', 'full'),
         )
-        self.use_dynamic_behavior_intensity = config.get('use_dynamic_behavior_intensity', False)
-        self.tdbia_evidence = config.get('tdbia_evidence', 'off')
-        if self.tdbia_evidence not in {'off', 'interval'}:
-            raise ValueError('tdbia_evidence must be off or interval')
-        if config.get('tdbia_variant', 'legacy') != 'legacy':
-            raise ValueError('Unsupported tdbia_variant')
-        if self.tdbia_evidence != 'off':
-            if not self.use_dynamic_behavior_intensity:
+        self.use_joint_bias = config.get('use_joint_bias', False)
+        self.iega_evidence = config.get('iega_evidence', 'off')
+        if self.iega_evidence not in {'off', 'interval'}:
+            raise ValueError('iega_evidence must be off or interval')
+        if self.iega_evidence != 'off':
+            if not self.use_joint_bias:
                 raise ValueError('Interval evidence requires joint relation bias')
             if self._use_time_at('mid'):
-                raise ValueError('Keep TCBIM/TSAPE at early or none for this controlled extension')
+                raise ValueError('Keep TFA/TSAPE at early or none for this controlled extension')
         self.dynamic_behavior_intensity = None
-        if self.use_dynamic_behavior_intensity:
-            self.dynamic_behavior_intensity = DynamicBehaviorIntensityBias(
+        if self.use_joint_bias:
+            self.dynamic_behavior_intensity = JointRelationBias(
                 hidden_size=self.hidden_dims,
                 num_heads=self.num_heads,
-                bias_dim=config.get('dynamic_intensity_dim', None),
-                alpha_max=config.get('dynamic_intensity_alpha_max', 0.05),
-                alpha_init=config.get('dynamic_intensity_alpha_init', 0.0),
-                temperature=config.get('dynamic_intensity_temperature', 1.0),
-                dropout_prob=config.get('dynamic_intensity_dropout', 0.0),
-                use_centering=config.get('dynamic_intensity_centering', True),
+                bias_dim=config.get('joint_bias_dim', None),
+                alpha_max=config.get('joint_bias_max', 0.05),
+                alpha_init=config.get('joint_bias_init', 0.0),
+                temperature=config.get('joint_bias_temperature', 1.0),
+                dropout_prob=config.get('joint_bias_dropout', 0.0),
+                use_centering=config.get('joint_bias_centering', True),
                 layer_norm_eps=config.get('layer_norm_eps', 1e-12),
             )
         #mask
@@ -246,10 +245,10 @@ class BLADE(BasicModel):
         self.tc_bim.reset_gate_bias()
         if self.dynamic_behavior_intensity is not None:
             self.dynamic_behavior_intensity.reset_parameters()
-        if self.tdbia_evidence != 'off':
-            self.dynamic_behavior_intensity.interval_evidence = IntervalRelationEvidence(
+        if self.iega_evidence != 'off':
+            self.dynamic_behavior_intensity.interval_evidence = IntervalEvidence(
                 self.dynamic_behavior_intensity.bias_dim, self.num_heads,
-                rank=config.get('interval_rank', 16), variant=self.tdbia_evidence)
+                rank=config.get('interval_rank', 16), variant=self.iega_evidence)
 
     def _use_time_at(self, stage):
         if not self.use_time:
@@ -261,8 +260,8 @@ class BLADE(BasicModel):
     def _use_tsape_at(self, stage):
         return self.time_module == 'tsape' and self._use_time_at(stage)
 
-    def _use_tcbim_at(self, stage):
-        return self.time_module == 'tcbim' and self._use_time_at(stage)
+    def _use_tfa_at(self, stage):
+        return self.time_module == 'tfa' and self._use_time_at(stage)
 
     def set2emb(self, u, bs_seqs):
         batch_u_factors = self.user_factors(u.to(self.device)).unsqueeze(-2)
@@ -320,7 +319,7 @@ class BLADE(BasicModel):
     
     def _early_forward(self, u, item_emb, pos_emb,bs_emb,target_bs_emb,time_seq=None):
 
-        if self._use_tcbim_at('early') and time_seq is not None and torch.any(time_seq >= 0):
+        if self._use_tfa_at('early') and time_seq is not None and torch.any(time_seq >= 0):
             bs_emb = self.tc_bim(item_emb, bs_emb, time_seq.float())
         time_fusion = self.time_fusion_early if self._use_tsape_at('early') else None
         hidden_states=self.early_fusion(

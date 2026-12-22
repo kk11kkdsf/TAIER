@@ -126,7 +126,7 @@ def preflight(args):
             path = ROOT / 'data' / dataset / name
             if not path.is_file():
                 raise ValueError('Missing data file: ' + str(path))
-    from .public import verify_data
+    from .training import verify_data
     verify_data(args.datasets)
     if not args.no_cuda:
         import torch
@@ -150,7 +150,7 @@ def execute_queue(jobs, base, settings, root=ROOT, process_runner=stream_process
     base = Path(base)
     base.mkdir(parents=True, exist_ok=False)
     atomic_text(base.parent / 'LATEST', base.name)
-    suite = dict(protocol=settings.get('protocol', 'mechanism-suite-v1'), run_id=base.name, status='running',
+    suite = dict(protocol=settings.get('protocol', 'experiment-queue'), run_id=base.name, status='running',
                  launcher_pid=os.getpid(), created_at=now(), jobs=jobs, settings=settings,
                  fingerprints=fingerprints(jobs, root))
     if prepare is not None:

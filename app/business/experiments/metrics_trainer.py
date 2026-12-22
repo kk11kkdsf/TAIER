@@ -2,10 +2,10 @@
 import json
 from pathlib import Path
 
-from trainer import BLADETrainer as HistoricalTrainer
+from trainer import TAIERTrainer as BaseTrainer
 
 
-class BLADETrainer(HistoricalTrainer):
+class TAIERTrainer(BaseTrainer):
     def calculate_eval_metrics(self, mode, print_out_epoch, pred_item_list, ground_truth_list):
         scores, text = super().calculate_eval_metrics(mode, print_out_epoch, pred_item_list, ground_truth_list)
         names = ['HR@5', 'NDCG@5', 'HR@10', 'NDCG@10', 'HR@20', 'NDCG@20']

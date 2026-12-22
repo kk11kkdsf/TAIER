@@ -5,7 +5,7 @@ import torch
 from torch import nn
 
 
-class IntervalRelationEvidence(nn.Module):
+class IntervalEvidence(nn.Module):
     def __init__(self, head_dim, num_heads, rank=16, variant='interval'):
         super().__init__()
         if not 1 <= rank <= head_dim or num_heads < 1:

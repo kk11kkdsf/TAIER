@@ -14,21 +14,21 @@ run_dir: ./run
 weight_decay: 0.0
 maxlen: 50
 use_time: true
-time_module: tcbim
+time_module: tfa
 max_time: 600
 time_fusion: add
 time_model_type: interval
 time_integration_stage: early # early, mid, both, none
 time_bucket_boundaries: [0, 60, 600, 3600, 21600, 86400]
-tcbim_alpha: 0.1
-tcbim_gate_bias: -2.0
-tcbim_context_encoder: mlp
-use_dynamic_behavior_intensity: false
-dynamic_intensity_alpha_max: 0.05
-dynamic_intensity_alpha_init: 0.005
-dynamic_intensity_dropout: 0.1
-dynamic_intensity_temperature: 1.0
-dynamic_intensity_centering: true
-dynamic_intensity_use_behavior_similarity: true
-dynamic_behavior_similarity_alpha_max: 0.05
-dynamic_behavior_similarity_alpha_init: 0.005
+tfa_alpha: 0.1
+tfa_gate_bias: -2.0
+tfa_context_encoder: mlp
+use_joint_bias: false
+joint_bias_max: 0.05
+joint_bias_init: 0.005
+joint_bias_dropout: 0.1
+joint_bias_temperature: 1.0
+joint_bias_centering: true
+use_behavior_relation: true
+behavior_relation_max: 0.05
+behavior_relation_init: 0.005

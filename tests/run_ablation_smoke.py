@@ -37,18 +37,18 @@ def main():
         cfg = toy_config('./checkpoints', dataset='KUA_SYNTHETIC_MECHANISM', run_dir='./logs',
                          experiment_tag='smoke_' + control, use_time=control != 'base_relation',
                          time_integration_stage='none' if control == 'base_relation' else 'early',
-                         use_dynamic_behavior_intensity=control in {'base_relation', 'matched_prefix', 'full'},
+                         use_joint_bias=control in {'base_relation', 'matched_prefix', 'full'},
                          independent_behavior_relation=control == 'base_relation',
-                         tdbia_evidence='interval' if control in {'matched_prefix','full'} else 'off',
+                         iega_evidence='interval' if control in {'matched_prefix','full'} else 'off',
                          interval_rank=2, mechanism_control='none' if native else control, mechanism_seed=72023,
-                         tcbim_conditioning=control if control in {'time_only','constant_time'} else 'full',
-                         model='model.model' if native else 'app.business.experiments.mechanism_model',
-                         trainer='app.business.experiments.mechanism_trainer')
+                         tfa_conditioning=control if control in {'time_only','constant_time'} else 'full',
+                         model='model.model' if native else 'app.business.experiments.ablation_model',
+                         trainer='app.business.experiments.metrics_trainer')
         cfg.update(adam_beta1=.9, adam_beta2=.999, decay_factor=.9, min_lr=1e-6,
                    weight_decay=0., patience=2, eval_freq=1, log_freq=1, batch_size=4,
                    contrast_type='InstanceCL', seq_representation_instancecl_type='concat',
                    click_prob=.2, mask_ratio=.2, time_prob=.4, dropout=.2,
-                   transformer_dropout=.2, dynamic_intensity_dropout=.1, time_dropout=.1)
+                   transformer_dropout=.2, joint_bias_dropout=.1, time_dropout=.1)
         folder = work / 'config'
         folder.mkdir()
         (folder / (cfg['dataset'] + '.yaml')).write_text(yaml.safe_dump(cfg), encoding='utf-8')

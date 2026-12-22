@@ -11,8 +11,8 @@ import sys
 import uuid
 
 from . import suite
-from .profiles import (DATASETS, BASE_ARGS, DYNAMIC_INTENSITY_ARGS, TIME_ARGS,
-                       FULL_METHODS, TIME_CAPS, arguments_to_options,
+from .profiles import (DATASETS, CONTROLS, BASE_ARGS, JOINT_BIAS_ARGS, TIME_ARGS,
+                       DATASET_PROFILES, TIME_CAPS, arguments_to_options,
                        build_command as control_command)
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -20,12 +20,6 @@ PARENT = ROOT / 'run/taier'
 METHODS = ('taier', 'blade', 'tfa', 'iega', 'tfa-time-only', 'tfa-fixed-time',
            'tfa-reassigned-time', 'tfa-semantic-res', 'iega-base',
            'iega-endpoint', 'taier-endpoint', 'taier-prefix', 'tsape')
-CONTROLS = {
-    'tfa-reassigned-time': 'e1_time_reassign',
-    'tfa-semantic-res': 'e1_semantic_capacity',
-    'iega-base': 'e2a_base_relation',
-    'taier-prefix': 'e2b_matched_prefix',
-}
 
 
 def verify_data(datasets):
@@ -43,9 +37,9 @@ def build_command(dataset, method, seed, path, max_epochs=150, no_cuda=False, ra
     if dataset not in DATASETS or method not in METHODS:
         raise ValueError('Unknown dataset or method')
     if method in CONTROLS:
-        return control_command(dataset, CONTROLS[method], seed, path, max_epochs, no_cuda, rank)
-    options = arguments_to_options([*BASE_ARGS, *DYNAMIC_INTENSITY_ARGS,
-                                   *TIME_ARGS[FULL_METHODS[dataset]]])
+        return control_command(dataset, method, seed, path, max_epochs, no_cuda, rank)
+    options = arguments_to_options([*BASE_ARGS, *JOINT_BIAS_ARGS,
+                                   *TIME_ARGS[DATASET_PROFILES[dataset]]])
     time_on = method in {'taier', 'tfa', 'tfa-time-only', 'tfa-fixed-time', 'taier-endpoint', 'tsape'}
     bias_on = method in {'taier', 'iega', 'iega-endpoint', 'taier-endpoint'}
     options.update({
@@ -54,18 +48,18 @@ def build_command(dataset, method, seed, path, max_epochs=150, no_cuda=False, ra
         '--output_dir': str(path / 'checkpoints'), '--run_dir': str(path / 'logs'),
         '--use_time': str(time_on).lower(),
         '--time_integration_stage': 'early' if time_on else 'none',
-        '--use_dynamic_behavior_intensity': str(bias_on).lower(),
+        '--use_joint_bias': str(bias_on).lower(),
         '--independent_behavior_relation': 'false',
-        '--tdbia_evidence': 'interval' if method in {'taier', 'iega'} else 'off',
+        '--iega_evidence': 'interval' if method in {'taier', 'iega'} else 'off',
         '--interval_rank': str(rank),
-        '--trainer': 'app.business.experiments.mechanism_trainer',
+        '--trainer': 'app.business.experiments.metrics_trainer',
     })
     if method == 'blade':
         options['--trade_off'] = '0.9'
     if method == 'tsape':
         options.update({'--time_module': 'tsape', '--time_fusion': 'add'})
     if method in {'tfa-time-only', 'tfa-fixed-time'}:
-        options['--tcbim_conditioning'] = 'time_only' if method == 'tfa-time-only' else 'constant_time'
+        options['--tfa_conditioning'] = 'time_only' if method == 'tfa-time-only' else 'constant_time'
     if no_cuda:
         options['--no_cuda'] = None
     command = [sys.executable, '-B', '-u', 'main.py']
@@ -159,7 +153,7 @@ def cli():
         if args.watch:
             raise SystemExit(suite.watch(run_id, parent=PARENT, expected_pid=child.pid))
         return
-    settings = dict(vars(args), seed=args.seeds, protocol='taier-public',
+    settings = dict(vars(args), seed=args.seeds, protocol='taier-training',
                     description='TAIER paper configurations; per-job seeds, fixed data and profiles.')
     success = suite.execute_queue(jobs, base, settings, root=ROOT)
     aggregate(base, jobs)

@@ -220,9 +220,9 @@ class Trainer:
 
 
 
-class BLADETrainer(Trainer):
+class TAIERTrainer(Trainer):
     def __init__(self, model, train_dataloader, valid_dataloader, test_dataloader, config):
-        super(BLADETrainer, self).__init__(
+        super(TAIERTrainer, self).__init__(
             model, train_dataloader, valid_dataloader, test_dataloader, config
         )
         self.loss_history = {

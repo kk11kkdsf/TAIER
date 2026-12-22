@@ -7,11 +7,11 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from app.business.experiments.controls import MatchedPrefixEvidence, SemanticCapacityControl, reassign_time
-from app.business.experiments.mechanism_model import BLADE as ControlledBLADE
-from model.model import BLADE
-from model.interval_evidence import IntervalRelationEvidence
-from time_utils import TemporalBehaviorIntentModulator
+from app.business.experiments.ablations import MatchedPrefixEvidence, SemanticCapacityControl, reassign_time
+from app.business.experiments.ablation_model import TAIER as AblationTAIER
+from model.model import TAIER
+from model.interval_evidence import IntervalEvidence
+from time_utils import TemporalFeedbackAdaptation
 from helpers import toy_config, toy_inputs, test_workdir
 
 
@@ -39,7 +39,7 @@ class ControlTests(unittest.TestCase):
 
     def test_semantic_capacity_has_no_numerical_time_input(self):
         torch.manual_seed(4)
-        original = TemporalBehaviorIntentModulator(8, 600., dropout_prob=0.)
+        original = TemporalFeedbackAdaptation(8, 600., dropout_prob=0.)
         target = sum(p.numel() for p in original.parameters())
         before = torch.get_rng_state()
         layer = SemanticCapacityControl(8, target, .1, -1., seed=92023)
@@ -124,20 +124,20 @@ class ControlTests(unittest.TestCase):
         layer.set_context(users, items)
         second = layer.sampling_layout(allowed)[2]
         self.assertTrue(torch.equal(first[:, :-1], second[:, :-1]))
-        reference = IntervalRelationEvidence(4, 2, rank=2)
+        reference = IntervalEvidence(4, 2, rank=2)
         self.assertEqual(sum(p.numel() for p in layer.parameters()), sum(p.numel() for p in reference.parameters()))
         self.assertEqual(set(layer.state_dict()), set(reference.state_dict()))
 
-    def test_legacy_none_subclass_is_exact(self):
+    def test_default_subclass_matches_model(self):
         with test_workdir() as directory:
             for time_on, evidence in [(False, 'off'), (False, 'interval'), (True, 'off'), (True, 'interval')]:
                 c = toy_config(directory, use_time=time_on, time_integration_stage='early' if time_on else 'none',
-                               tdbia_evidence=evidence, interval_rank=2, mechanism_control='none')
+                               iega_evidence=evidence, interval_rank=2, mechanism_control='none')
                 torch.manual_seed(2023)
-                reference = BLADE(c)
+                reference = TAIER(c)
                 rng = torch.get_rng_state()
                 torch.manual_seed(2023)
-                controlled = ControlledBLADE(c)
+                controlled = AblationTAIER(c)
                 self.assertTrue(torch.equal(rng, torch.get_rng_state()))
                 self.assertEqual(set(reference.state_dict()), set(controlled.state_dict()))
                 for key, value in reference.state_dict().items():
@@ -146,14 +146,14 @@ class ControlTests(unittest.TestCase):
 
     def test_base_relation_only_preserves_endpoint_initialization(self):
         with test_workdir() as directory:
-            config = toy_config(directory, tdbia_evidence='off', independent_behavior_relation=True,
+            config = toy_config(directory, iega_evidence='off', independent_behavior_relation=True,
                                 mechanism_control='base_relation')
             torch.manual_seed(2023)
-            reference = BLADE(config)
+            reference = TAIER(config)
             state = torch.get_rng_state()
             reference.dynamic_behavior_intensity = None
             torch.manual_seed(2023)
-            controlled = ControlledBLADE(config)
+            controlled = AblationTAIER(config)
             self.assertTrue(torch.equal(state, torch.get_rng_state()))
             self.assertIsNone(controlled.dynamic_behavior_intensity)
             self.assertTrue(torch.equal(reference(*toy_inputs()), controlled(*toy_inputs())))
@@ -165,12 +165,12 @@ class ControlTests(unittest.TestCase):
     def test_matched_prefix_initial_model_and_rng_equal_full(self):
         with test_workdir() as directory:
             config = toy_config(directory, use_time=True, time_integration_stage='early',
-                                tdbia_evidence='interval', interval_rank=2)
+                                iega_evidence='interval', interval_rank=2)
             torch.manual_seed(2023)
-            reference = BLADE(config)
+            reference = TAIER(config)
             state = torch.get_rng_state()
             torch.manual_seed(2023)
-            controlled = ControlledBLADE(dict(config, mechanism_control='matched_prefix'))
+            controlled = AblationTAIER(dict(config, mechanism_control='matched_prefix'))
             self.assertTrue(torch.equal(state, torch.get_rng_state()))
             self.assertEqual(set(reference.state_dict()), set(controlled.state_dict()))
             for key, value in reference.state_dict().items():

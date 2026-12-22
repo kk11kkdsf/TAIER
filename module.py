@@ -310,13 +310,13 @@ class MultiHeadAttention(SelfAttention):
         self.num_heads = config['num_heads']
         self.attn_dropout_layer = nn.Dropout(config['dropout'])
         self.head_size = int(self.hidden_dims / self.num_heads)
-        self.use_behavior_similarity = config.get('dynamic_intensity_use_behavior_similarity', True)
+        self.use_behavior_similarity = config.get('use_behavior_relation', True)
         self.independent_behavior_relation = config.get('independent_behavior_relation', False)
         self.behavior_similarity_alpha_max = config.get(
-            'dynamic_behavior_similarity_alpha_max',
-            config.get('dynamic_intensity_alpha_max', 0.05),
+            'behavior_relation_max',
+            config.get('joint_bias_max', 0.05),
         )
-        behavior_similarity_alpha_init = config.get('dynamic_behavior_similarity_alpha_init', 0.0)
+        behavior_similarity_alpha_init = config.get('behavior_relation_init', 0.0)
         if self.behavior_similarity_alpha_max > 0:
             scaled = max(
                 min(behavior_similarity_alpha_init / self.behavior_similarity_alpha_max, 0.999),

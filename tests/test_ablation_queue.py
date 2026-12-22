@@ -11,12 +11,12 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from app.business.experiments.profiles import DATASETS, arguments_to_options
-from app.business.experiments import public, suite
+from app.business.experiments import training, suite
 from helpers import test_workdir
 
 
 def control_jobs(base, no_cuda=False):
-    return public.build_jobs(DATASETS, list(public.CONTROLS), [2023],
+    return training.build_jobs(DATASETS, list(training.CONTROLS), [2023],
                              base, 150, no_cuda, 16)
 
 
@@ -26,13 +26,13 @@ class SuiteTests(unittest.TestCase):
         self.assertFalse(suite.process_exists(None))
 
     def test_every_inherited_flag_matches_historical_full(self):
-        from app.business.experiments.public import build_command as public_command
+        from app.business.experiments.training import build_command as training_command
         changed = {'--model', '--trainer', '--mechanism_control', '--mechanism_seed',
                    '--capacity_tolerance', '--experiment_tag', '--use_time',
-                   '--time_integration_stage', '--use_dynamic_behavior_intensity',
-                   '--independent_behavior_relation', '--tdbia_evidence', '--interval_rank'}
+                   '--time_integration_stage', '--use_joint_bias',
+                   '--independent_behavior_relation', '--iega_evidence', '--interval_rank'}
         for job in control_jobs(ROOT/'tmp/ALL_FLAGS'):
-            reference = public_command(job['dataset'], 'taier', 2023, Path(job['path']))
+            reference = training_command(job['dataset'], 'taier', 2023, Path(job['path']))
             old = arguments_to_options(reference[4:])
             new = arguments_to_options(job['command'][4:])
             self.assertEqual(set(old) - set(new), set())
@@ -49,10 +49,10 @@ class SuiteTests(unittest.TestCase):
             options = arguments_to_options(job['command'][4:])
             soft = job['dataset'] != DATASETS[0]
             self.assertEqual(options['--trade_off'], '0.95' if soft else '0.9')
-            self.assertEqual(options['--tcbim_alpha'], '0.03' if soft else '0.1')
-            self.assertEqual(options['--tcbim_gate_bias'], '-2.5' if soft else '-1.0')
-            self.assertEqual(options['--dynamic_intensity_alpha_max'], '0.03' if soft else '0.05')
-            self.assertEqual(options['--dynamic_intensity_alpha_init'], '0.0' if soft else '0.005')
+            self.assertEqual(options['--tfa_alpha'], '0.03' if soft else '0.1')
+            self.assertEqual(options['--tfa_gate_bias'], '-2.5' if soft else '-1.0')
+            self.assertEqual(options['--joint_bias_max'], '0.03' if soft else '0.05')
+            self.assertEqual(options['--joint_bias_init'], '0.0' if soft else '0.005')
             self.assertEqual(options['--seed'], '2023')
             self.assertEqual(options['--max_epochs'], '150')
             self.assertEqual(options['--time_bucket_boundaries'], '0,60,600,3600,21600,86400')
@@ -62,9 +62,9 @@ class SuiteTests(unittest.TestCase):
 
     def test_preview_is_read_only(self):
         with test_workdir() as directory:
-            with patch.object(public, 'PARENT', directory / 'run'), \
-                 patch.object(sys, 'argv', ['run_experiment.py', '--methods', *public.CONTROLS, '--run-id', 'PREVIEW']), redirect_stdout(io.StringIO()):
-                public.cli()
+            with patch.object(training, 'PARENT', directory / 'run'), \
+                 patch.object(sys, 'argv', ['run_experiment.py', '--methods', *training.CONTROLS, '--run-id', 'PREVIEW']), redirect_stdout(io.StringIO()):
+                training.cli()
             self.assertFalse((directory / 'run').exists())
 
     def test_all_twelve_commands_parse_in_real_main(self):
@@ -92,7 +92,7 @@ class SuiteTests(unittest.TestCase):
                 self.assertEqual(config['maxlen'], 50)
                 self.assertEqual(config['lr'], .001)
                 self.assertEqual(config['batch_size'], 256)
-                self.assertEqual(config['tdbia_evidence'], 'interval' if job['control'] == 'taier-prefix' else 'off')
+                self.assertEqual(config['iega_evidence'], 'interval' if job['control'] == 'taier-prefix' else 'off')
             self.assertEqual(len(resolved), 12)
 
     def fake_process(self, command, cwd, env, console, emit, on_start):
@@ -128,11 +128,11 @@ class SuiteTests(unittest.TestCase):
     def test_background_drops_watch_flags_and_detaches(self):
         with test_workdir() as directory:
             child = type('Child', (), {'pid': 12345})()
-            with patch.object(public, 'ROOT', directory), patch.object(public, 'PARENT', directory / 'run'), \
-                 patch.object(suite, 'preflight'), patch.object(public.subprocess, 'Popen', return_value=child) as spawn, \
+            with patch.object(training, 'ROOT', directory), patch.object(training, 'PARENT', directory / 'run'), \
+                 patch.object(suite, 'preflight'), patch.object(training.subprocess, 'Popen', return_value=child) as spawn, \
                  patch.object(sys, 'argv', ['run_experiment.py', '--execute', '--background', '--run-id', 'BACKGROUND']), \
                  redirect_stdout(io.StringIO()):
-                public.cli()
+                training.cli()
             command = spawn.call_args.args[0]
             self.assertNotIn('--background', command)
             self.assertNotIn('--watch', command)

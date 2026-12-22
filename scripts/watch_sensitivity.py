@@ -1,4 +1,4 @@
-"""Reconnect once to stream the entire S2 queue, not an individual job."""
+"""Monitor parameter sensitivity experiments."""
 from pathlib import Path
 import sys
 

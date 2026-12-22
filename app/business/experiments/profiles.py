@@ -2,12 +2,12 @@
 from pathlib import Path
 import sys
 
-from .parameters import BASE_ARGS, DYNAMIC_INTENSITY_ARGS, TIME_ARGS
+from .parameters import BASE_ARGS, JOINT_BIAS_ARGS, TIME_ARGS
 
 
 DATASETS = ['KuaiSAR', 'KuaiRand', 'QKA']
-CONTROLS = ['e1_time_reassign', 'e1_semantic_capacity', 'e2a_base_relation', 'e2b_matched_prefix']
-FULL_METHODS = dict(zip(DATASETS, ['tcbim_tdbia', 'tcbim_tdbia_soft_alpha003', 'tcbim_tdbia_soft_alpha003']))
+CONTROLS = ['tfa-reassigned-time', 'tfa-semantic-res', 'iega-base', 'taier-prefix']
+DATASET_PROFILES = dict(zip(DATASETS, ['standard', 'low_amplitude', 'low_amplitude']))
 TIME_CAPS = dict(zip(DATASETS, [28800, 172800, 600]))
 MODES = dict(zip(CONTROLS, ['causal_time', 'semantic_capacity', 'base_relation', 'matched_prefix']))
 
@@ -33,23 +33,23 @@ def build_command(dataset, control, seed, run_root, max_epochs=150, no_cuda=Fals
         raise ValueError('Unknown dataset/control')
     if not 0 <= seed < 2**31 or not 1 <= rank <= 64:
         raise ValueError('Invalid training seed or interval rank')
-    options = arguments_to_options([*BASE_ARGS, *DYNAMIC_INTENSITY_ARGS, *TIME_ARGS[FULL_METHODS[dataset]]])
-    time_on = control != 'e2a_base_relation'
-    perturb_seed = seed + (70000 if control == 'e1_time_reassign' else 90000 if control == 'e1_semantic_capacity' else 80000)
+    options = arguments_to_options([*BASE_ARGS, *JOINT_BIAS_ARGS, *TIME_ARGS[DATASET_PROFILES[dataset]]])
+    time_on = control != 'iega-base'
+    perturb_seed = seed + (70000 if control == 'tfa-reassigned-time' else 90000 if control == 'tfa-semantic-res' else 80000)
     options.update({
         '--dataset': dataset, '--seed': str(seed), '--max_epochs': str(max_epochs),
         '--max_time': str(TIME_CAPS[dataset]),
-        '--model': 'app.business.experiments.mechanism_model',
-        '--trainer': 'app.business.experiments.mechanism_trainer',
+        '--model': 'app.business.experiments.ablation_model',
+        '--trainer': 'app.business.experiments.metrics_trainer',
         '--mechanism_control': MODES[control], '--mechanism_seed': str(perturb_seed),
         '--capacity_tolerance': '0.05', '--experiment_tag': control,
         '--output_dir': str(Path(run_root) / 'checkpoints'),
         '--run_dir': str(Path(run_root) / 'logs'),
-        '--use_time': str(time_on).lower(), '--time_module': 'tcbim',
+        '--use_time': str(time_on).lower(), '--time_module': 'tfa',
         '--time_integration_stage': 'early' if time_on else 'none',
-        '--use_dynamic_behavior_intensity': str(control.startswith('e2')).lower(),
-        '--independent_behavior_relation': str(control == 'e2a_base_relation').lower(),
-        '--tdbia_evidence': 'interval' if control == 'e2b_matched_prefix' else 'off',
+        '--use_joint_bias': str(control in {'iega-base', 'taier-prefix'}).lower(),
+        '--independent_behavior_relation': str(control == 'iega-base').lower(),
+        '--iega_evidence': 'interval' if control == 'taier-prefix' else 'off',
         '--interval_rank': str(rank),
     })
     if no_cuda:

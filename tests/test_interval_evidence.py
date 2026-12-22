@@ -7,9 +7,9 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from model.interval_evidence import IntervalRelationEvidence
-from model.model import BLADE
-from time_utils import DynamicBehaviorIntensityBias
+from model.interval_evidence import IntervalEvidence
+from model.model import TAIER
+from time_utils import JointRelationBias
 from helpers import toy_config, toy_inputs, test_workdir
 
 
@@ -25,7 +25,7 @@ def sample(device='cpu', dtype=torch.float64):
 
 
 def learned(device='cpu', dtype=torch.float64):
-    layer = IntervalRelationEvidence(4, 2, rank=2).to(device=device, dtype=dtype)
+    layer = IntervalEvidence(4, 2, rank=2).to(device=device, dtype=dtype)
     with torch.no_grad():
         layer.readout.normal_(std=0.1)
     return layer
@@ -83,12 +83,12 @@ class IntervalTests(unittest.TestCase):
 
     def test_unrestricted_prefix_is_not_an_interval_variant(self):
         with self.assertRaises(ValueError):
-            IntervalRelationEvidence(4, 2, rank=2, variant='prefix')
+            IntervalEvidence(4, 2, rank=2, variant='prefix')
 
     def test_not_just_multiplying_original_pair_score(self):
         q = torch.tensor([[[[0., 0.], [1., 0.], [1., 1.]]]])
         k = torch.tensor([[[[1., -1.], [1., 0.], [0., 0.]]]])
-        layer = IntervalRelationEvidence(2, 1, rank=2)
+        layer = IntervalEvidence(2, 1, rank=2)
         with torch.no_grad():
             layer.readout[0].copy_(torch.eye(2))
         base = (q @ k.transpose(-2, -1)) / math.sqrt(2)
@@ -107,7 +107,7 @@ class IntervalTests(unittest.TestCase):
 
     def test_initial_rng_neutral_and_readout_learns(self):
         state = torch.get_rng_state()
-        layer = IntervalRelationEvidence(4, 2, rank=2)
+        layer = IntervalEvidence(4, 2, rank=2)
         self.assertTrue(torch.equal(state, torch.get_rng_state()))
         q, k, matching, mask, _ = sample(dtype=torch.float32)
         correction = layer(q, k, matching, mask)
@@ -125,9 +125,9 @@ class IntervalTests(unittest.TestCase):
             return layer(a, b, ((a @ b.transpose(-2, -1)) / 2).tanh(), mask)
         self.assertTrue(torch.autograd.gradcheck(function, (q, k), fast_mode=True))
 
-    def test_original_tdbia_integration_order(self):
+    def test_joint_bias_integration_order(self):
         torch.manual_seed(9)
-        bias = DynamicBehaviorIntensityBias(8, 2, alpha_max=.1, alpha_init=.03, dropout_prob=0.).double()
+        bias = JointRelationBias(8, 2, alpha_max=.1, alpha_init=.03, dropout_prob=0.).double()
         bias.interval_evidence = learned()
         x, z = torch.randn(2, 5, 8).double(), torch.randn(2, 5, 8).double()
         _, _, _, mask, allowed = sample()
@@ -145,12 +145,12 @@ class IntervalTests(unittest.TestCase):
         for full in (False, True):
             with test_workdir() as work:
                 config = toy_config(work, use_time=full, time_integration_stage='early' if full else 'none',
-                                    dropout=.3, transformer_dropout=.3, dynamic_intensity_dropout=.1)
+                                    dropout=.3, transformer_dropout=.3, joint_bias_dropout=.1)
                 torch.manual_seed(2023)
-                old = BLADE(config)
+                old = TAIER(config)
                 rng = torch.get_rng_state()
                 torch.manual_seed(2023)
-                new = BLADE(dict(config, tdbia_evidence='interval', interval_rank=2))
+                new = TAIER(dict(config, iega_evidence='interval', interval_rank=2))
                 self.assertTrue(torch.equal(rng, torch.get_rng_state()))
                 for key, value in old.state_dict().items():
                     torch.testing.assert_close(value, new.state_dict()[key], rtol=0, atol=0)
@@ -172,8 +172,8 @@ class IntervalTests(unittest.TestCase):
 
     def test_full_model_future_and_checkpoint(self):
         with test_workdir() as work:
-            config = toy_config(work, tdbia_evidence='interval', interval_rank=2)
-            model = BLADE(config).eval()
+            config = toy_config(work, iega_evidence='interval', interval_rank=2)
+            model = TAIER(config).eval()
             with torch.no_grad():
                 model.dynamic_behavior_intensity.interval_evidence.readout.normal_(std=.1)
             inputs = list(toy_inputs())
@@ -185,18 +185,18 @@ class IntervalTests(unittest.TestCase):
             torch.testing.assert_close(expected[:, :-1][keep], actual[:, :-1][keep], rtol=0, atol=0)
             path = work / 'model.pth'
             torch.save(model.state_dict(), path)
-            restored = BLADE(config).eval()
+            restored = TAIER(config).eval()
             restored.load_state_dict(torch.load(path, weights_only=True))
             torch.testing.assert_close(expected, restored(*toy_inputs()), rtol=0, atol=0)
 
     def test_invalid_config(self):
         for kwargs in ({'rank': 0}, {'rank': 5}, {'variant': 'wrong'}):
             with self.assertRaises(ValueError):
-                IntervalRelationEvidence(4, 2, **kwargs)
+                IntervalEvidence(4, 2, **kwargs)
         with test_workdir() as work:
             with self.assertRaises(ValueError):
-                BLADE(toy_config(work, tdbia_evidence='interval', interval_rank=2,
-                                 use_dynamic_behavior_intensity=False))
+                TAIER(toy_config(work, iega_evidence='interval', interval_rank=2,
+                                 use_joint_bias=False))
 
     @unittest.skipUnless(torch.cuda.is_available(), 'CUDA unavailable')
     def test_cuda_backward(self):

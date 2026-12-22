@@ -58,35 +58,35 @@ def main():
     # time module args
     parser.add_argument("--use_time", type=str2bool, nargs="?", const=True, help="use time-aware module")
     parser.add_argument("--max_time", type=float, help="max clipped time interval")
-    parser.add_argument("--time_module", type=str, choices=["tsape", "tcbim"], help="time module")
+    parser.add_argument("--time_module", type=str, choices=["tsape", "tfa"], help="time module")
     parser.add_argument("--time_fusion", type=str, choices=["add", "gate"], help="TSAPE fusion type")
     parser.add_argument("--time_model_type", type=str, help="time sequence type")
     parser.add_argument("--time_integration_stage", type=str, choices=["early", "mid", "both", "none"], help="time integration stage")
     parser.add_argument("--time_dropout", type=float, help="dropout for time modules")
-    parser.add_argument("--time_bucket_boundaries", type=parse_float_list, help="comma-separated TC-BIM bucket boundaries")
-    parser.add_argument("--tcbim_alpha", type=float, help="TC-BIM modulation amplitude")
-    parser.add_argument("--tcbim_gate_bias", type=float, help="TC-BIM gate bias")
-    parser.add_argument("--tcbim_context_encoder", type=str, choices=["mlp", "transformer"], help="TC-BIM context encoder")
-    parser.add_argument("--tcbim_conditioning", choices=["full", "time_only", "constant_time"],
+    parser.add_argument("--time_bucket_boundaries", type=parse_float_list, help="comma-separated TFA bucket boundaries")
+    parser.add_argument("--tfa_alpha", type=float, help="TFA modulation amplitude")
+    parser.add_argument("--tfa_gate_bias", type=float, help="TFA gate bias")
+    parser.add_argument("--tfa_context_encoder", type=str, choices=["mlp", "transformer"], help="TFA context encoder")
+    parser.add_argument("--tfa_conditioning", choices=["full", "time_only", "constant_time"],
                         help="TFA conditioning ablation (default: full)")
     parser.add_argument('--mechanism_control', choices=['none', 'causal_time', 'semantic_capacity', 'base_relation', 'matched_prefix'])
     parser.add_argument('--mechanism_seed', type=int, help='seed for deterministic ablation sampling')
     parser.add_argument('--capacity_tolerance', type=float, help='active parameter matching tolerance for semantic control')
 
     # dynamic behavior intensity attention args
-    parser.add_argument('--tdbia_evidence', choices=['off', 'interval'])
+    parser.add_argument('--iega_evidence', choices=['off', 'interval'])
     parser.add_argument('--interval_rank', type=int)
     parser.add_argument('--independent_behavior_relation', type=str2bool, nargs='?', const=True, help='retain the behavior relation when joint bias is disabled')
-    parser.add_argument("--use_dynamic_behavior_intensity", type=str2bool, nargs="?", const=True, help="use TD-BIA pairwise behavior-intensity attention bias")
-    parser.add_argument("--dynamic_intensity_alpha_max", type=float, help="max absolute TD-BIA head-wise attention bias scale")
-    parser.add_argument("--dynamic_intensity_alpha_init", type=float, help="initial TD-BIA head-wise attention bias scale")
-    parser.add_argument("--dynamic_intensity_dropout", type=float, help="dropout for TD-BIA attention bias")
-    parser.add_argument("--dynamic_intensity_temperature", type=float, help="temperature for TD-BIA pairwise intensity score")
-    parser.add_argument("--dynamic_intensity_centering", type=str2bool, nargs="?", const=True, help="center TD-BIA scores over valid keys per query")
-    parser.add_argument("--dynamic_intensity_dim", type=int, help="per-head projection dim for TD-BIA")
-    parser.add_argument("--dynamic_intensity_use_behavior_similarity", type=str2bool, nargs="?", const=True, help="add behavior-similarity score when TD-BIA is enabled")
-    parser.add_argument("--dynamic_behavior_similarity_alpha_max", type=float, help="max head-wise behavior-similarity attention scale for TD-BIA")
-    parser.add_argument("--dynamic_behavior_similarity_alpha_init", type=float, help="initial behavior-similarity attention scale for TD-BIA")
+    parser.add_argument("--use_joint_bias", type=str2bool, nargs="?", const=True, help="enable the joint item-behavior relation bias")
+    parser.add_argument("--joint_bias_max", type=float, help="maximum per-head joint bias scale")
+    parser.add_argument("--joint_bias_init", type=float, help="initial per-head joint bias scale")
+    parser.add_argument("--joint_bias_dropout", type=float, help="joint bias dropout")
+    parser.add_argument("--joint_bias_temperature", type=float, help="joint matching temperature")
+    parser.add_argument("--joint_bias_centering", type=str2bool, nargs="?", const=True, help="center joint scores over valid keys")
+    parser.add_argument("--joint_bias_dim", type=int, help="per-head joint projection dimension")
+    parser.add_argument("--use_behavior_relation", type=str2bool, nargs="?", const=True, help="enable the behavior-set relation")
+    parser.add_argument("--behavior_relation_max", type=float, help="maximum per-head behavior relation scale")
+    parser.add_argument("--behavior_relation_init", type=float, help="initial behavior relation scale")
 
 
     # train args
@@ -125,21 +125,21 @@ def main():
     if args.checkpoint_path and not Path(args.checkpoint_path).is_file():
         parser.error('Checkpoint file does not exist: ' + args.checkpoint_path)
 
-    TrainerClass = get_class_from_module(args.trainer, 'BLADETrainer')
+    TrainerClass = get_class_from_module(args.trainer, 'TAIERTrainer')
 
-    model_module = get_class_from_module(args.model, 'BLADE')
+    model_module = get_class_from_module(args.model, 'TAIER')
 
     args.cuda_condition = torch.cuda.is_available() and not args.no_cuda
     print(set_color('Using CUDA: ' + str(args.cuda_condition) + '\n', 'green'))
 
     config_dict = load_config_files(args.config_files, args)
-    if config_dict.get('mechanism_control', 'none') != 'none' and args.model != 'app.business.experiments.mechanism_model':
-        parser.error('Mechanism controls require --model app.business.experiments.mechanism_model')
+    if config_dict.get('mechanism_control', 'none') != 'none' and args.model != 'app.business.experiments.ablation_model':
+        parser.error('Mechanism controls require --model app.business.experiments.ablation_model')
     print('Attention implementation settings: ' + json.dumps({
-        'tdbia_evidence': config_dict.get('tdbia_evidence', 'off'),
+        'iega_evidence': config_dict.get('iega_evidence', 'off'),
         'interval_rank': config_dict.get('interval_rank', 16),
         'independent_behavior_relation': config_dict.get('independent_behavior_relation', False),
-        'joint_bias_enabled': config_dict.get('use_dynamic_behavior_intensity', False) and config_dict.get('mechanism_control') != 'base_relation',
+        'joint_bias_enabled': config_dict.get('use_joint_bias', False) and config_dict.get('mechanism_control') != 'base_relation',
     }, sort_keys=True))
     show_args_info(argparse.Namespace(**config_dict))
 
@@ -177,7 +177,7 @@ def main():
         trainer.train()
     if hasattr(model, 'export_control_diagnostics'):
         model.export_control_diagnostics(config_dict['run_dir'])
-    if config_dict.get('tdbia_evidence', 'off') != 'off':
+    if config_dict.get('iega_evidence', 'off') != 'off':
         diagnostics = {key: float(value.cpu()) for key, value in
                        model.dynamic_behavior_intensity.interval_evidence.last_diagnostics.items()}
         diagnostics['scope'] = 'last_forward_batch_only_not_dataset_average'
@@ -192,6 +192,6 @@ def main():
                 model.dynamic_behavior_intensity.raw_head_scale.detach().tanh()).cpu().tolist()
             (diagnostic_dir / 'interval_parameters.json').write_text(
                 json.dumps(parameters, indent=2), encoding='utf-8')
-        print('TDBIA interval evidence diagnostics: ' + json.dumps(diagnostics), flush=True)
+        print('IEGA interval evidence diagnostics: ' + json.dumps(diagnostics), flush=True)
 if __name__ == '__main__':
     main()

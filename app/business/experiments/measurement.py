@@ -1,4 +1,4 @@
-"""C1 fixed-input architecture microbenchmarks, never a ranking-training experiment."""
+"""Fixed-input model efficiency measurements."""
 import copy
 import gc
 import json
@@ -12,23 +12,23 @@ import torch
 from torch.utils.data import DataLoader
 
 from datasets import BehaviorSetSequentialRecDataset
-from model.model import BLADE
-from trainer import BLADETrainer
+from model.model import TAIER
+from trainer import TAIERTrainer
 from module import NCELoss
 from utils import data_partition, setup_global_seed
 from .evaluation import ROOT, write_csv, write_json
 
-VARIANTS = ('backbone_matched','tcbim_only','endpoint_full','full')
+VARIANTS = ('backbone','tfa','taier-endpoint','taier')
 
 
 def variant_config(config, variant):
     if variant not in VARIANTS:
         raise ValueError(variant)
     result = copy.deepcopy(config)
-    result.update(use_time=variant!='backbone_matched',time_module='tcbim',
-        time_integration_stage='none' if variant=='backbone_matched' else 'early',
-        use_dynamic_behavior_intensity=variant in {'endpoint_full','full'},
-        tdbia_evidence='interval' if variant=='full' else 'off',independent_behavior_relation=False)
+    result.update(use_time=variant!='backbone',time_module='tfa',
+        time_integration_stage='none' if variant=='backbone' else 'early',
+        use_joint_bias=variant in {'taier-endpoint','taier'},
+        iega_evidence='interval' if variant=='taier' else 'off',independent_behavior_relation=False)
     return result
 
 
@@ -83,10 +83,10 @@ def benchmark(dataset,output,cpu=False,batch_size=256,warmup=20,steps=100,rounds
         for repeat in range(rounds):
             setup_global_seed(cfg['seed'])
             current=variant_config(cfg,variant)
-            model=BLADE(current).to(device)
+            model=TAIER(current).to(device)
             optimizer=torch.optim.Adam(model.parameters(),lr=current['lr'],
                 betas=(current['adam_beta1'],current['adam_beta2']),weight_decay=current['weight_decay'])
-            helper=object.__new__(BLADETrainer)
+            helper=object.__new__(TAIERTrainer)
             helper.model=model;helper.config=current;helper.cf_criterion=NCELoss(current).to(device)
             helper.user_num=current['user_num'];helper.behavior_types=current['behavior_types']
             def train_step(batch=train_batch):
@@ -98,7 +98,7 @@ def benchmark(dataset,output,cpu=False,batch_size=256,warmup=20,steps=100,rounds
                 if current['contrast_type']=='InstanceCL':
                     loss=loss+current['cf_weight']*helper._instance_cl_one_pair_contrastive_learning((ids,augmented))
                 if not torch.isfinite(loss):
-                    raise FloatingPointError('Nonfinite C1 loss')
+                    raise FloatingPointError('Nonfinite benchmark loss')
                 loss.backward();optimizer.step()
             train=measure(train_step,device,warmup,steps)
             active=sum(p.numel() for p in model.parameters() if p.requires_grad and p.grad is not None)
@@ -137,7 +137,7 @@ def benchmark(dataset,output,cpu=False,batch_size=256,warmup=20,steps=100,rounds
                 complete_epoch_seconds=epoch_seconds,epoch_includes_loader_and_transfer=True,
                 weights='fresh_initialized_architecture_no_accuracy_claim')
             measurements.append(row)
-            print('C1 '+str(row),flush=True)
+            print('Efficiency '+str(row),flush=True)
             del model,optimizer,helper,cached
             gc.collect()
             if device.type=='cuda':torch.cuda.empty_cache()

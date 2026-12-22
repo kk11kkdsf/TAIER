@@ -4,31 +4,31 @@ from pathlib import Path
 
 import torch
 
-from model.model import BLADE as HistoricalBLADE
-from .controls import MatchedPrefixEvidence, SemanticCapacityControl, reassign_time
+from model.model import TAIER as BaseTAIER
+from .ablations import MatchedPrefixEvidence, SemanticCapacityControl, reassign_time
 
 
 CONTROLS = {'none', 'causal_time', 'semantic_capacity', 'base_relation', 'matched_prefix'}
 
 
-class BLADE(HistoricalBLADE):
+class TAIER(BaseTAIER):
     def __init__(self, config):
         mode = config.get('mechanism_control', 'none')
         if mode not in CONTROLS:
             raise ValueError('Unknown mechanism control: ' + str(mode))
         if mode in {'causal_time', 'semantic_capacity'} and (
-            not config.get('use_time') or config.get('time_module') != 'tcbim'
+            not config.get('use_time') or config.get('time_module') != 'tfa'
             or config.get('time_integration_stage') != 'early'
-            or config.get('use_dynamic_behavior_intensity')):
-            raise ValueError('E1 requires TCBIM-only at early and no relation extension')
+            or config.get('use_joint_bias')):
+            raise ValueError('Time-conditioning controls require TFA only in the Early path')
         if mode == 'base_relation' and (config.get('use_time')
-                or not config.get('use_dynamic_behavior_intensity')
+                or not config.get('use_joint_bias')
                 or not config.get('independent_behavior_relation')):
-            raise ValueError('BaseRel requires endpoint construction profile, TCBIM off and independent base relation')
+            raise ValueError('IEGA-Base requires TFA off and an independent behavior relation')
         if mode == 'matched_prefix' and (not config.get('use_time')
                 or config.get('time_integration_stage') != 'early'
-                or config.get('tdbia_evidence') != 'interval'
-                or not config.get('use_dynamic_behavior_intensity')):
+                or config.get('iega_evidence') != 'interval'
+                or not config.get('use_joint_bias')):
             raise ValueError('Matched-prefix requires the full interval reference profile')
         super().__init__(config)
         self.control_mode = mode
@@ -45,8 +45,8 @@ class BLADE(HistoricalBLADE):
         if mode == 'semantic_capacity':
             original = sum(p.numel() for p in self.tc_bim.parameters())
             self.tc_bim = SemanticCapacityControl(
-                self.hidden_dims, original, config.get('tcbim_alpha', .1),
-                config.get('tcbim_gate_bias', -2.), config.get('time_dropout', 0.),
+                self.hidden_dims, original, config.get('tfa_alpha', .1),
+                config.get('tfa_gate_bias', -2.), config.get('time_dropout', 0.),
                 config.get('capacity_tolerance', .05), self.mechanism_seed,
                 config.get('layer_norm_eps', 1e-12))
             self.control_definition['capacity'] = self.tc_bim.capacity
@@ -54,7 +54,7 @@ class BLADE(HistoricalBLADE):
         elif mode == 'base_relation':
             # Build the same endpoint reference first; then remove only B.
             self.dynamic_behavior_intensity = None
-            self.use_dynamic_behavior_intensity = False
+            self.use_joint_bias = False
             self.control_definition['effective_joint_bias_enabled'] = False
             self.control_definition['relation_formula'] = 'Sx + eta*Sz + mask'
         elif mode == 'matched_prefix':

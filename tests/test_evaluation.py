@@ -11,7 +11,7 @@ import torch
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from helpers import toy_config,toy_inputs,test_workdir
-from model.model import BLADE
+from model.model import TAIER
 from app.business.experiments.evaluation import Capture,WeightedStats,metrics,output_ranks,quantiles,group,checkpoint_records,instantiate
 from app.business.experiments.evaluation_queue import build_jobs
 from app.business.experiments.measurement import variant_config,VARIANTS,measure
@@ -29,22 +29,22 @@ class EvaluationTests(unittest.TestCase):
         import hashlib
         with test_workdir() as work:
             with redirect_stdout(io.StringIO()):
-                for variant in ('full','endpoint_full'):
+                for variant in ('taier','taier-endpoint'):
                     cfg=toy_config(work,use_time=True,time_integration_stage='early',
-                                   tdbia_evidence='interval' if variant=='full' else 'off',interval_rank=2)
-                    model=BLADE(cfg)
+                                   iega_evidence='interval' if variant=='taier' else 'off',interval_rank=2)
+                    model=TAIER(cfg)
                     checkpoint=work/(variant+'.pth')
                     torch.save(model.state_dict(),checkpoint)
                     record=dict(config=cfg,checkpoint=str(checkpoint),
                                 checkpoint_sha256=hashlib.sha256(checkpoint.read_bytes()).hexdigest())
                     restored,_=instantiate(record,work,cpu=True)
-                    self.assertEqual(restored.tdbia_evidence,cfg['tdbia_evidence'])
+                    self.assertEqual(restored.iega_evidence,cfg['iega_evidence'])
                     self.assertTrue(all(torch.equal(v,restored.state_dict()[k]) for k,v in model.state_dict().items()))
 
     def test_capture_does_not_change_native_output_or_weights(self):
         with test_workdir() as work:
             torch.manual_seed(2023)
-            model=BLADE(toy_config(work,use_time=True,time_integration_stage='early',tdbia_evidence='interval',interval_rank=2)).eval()
+            model=TAIER(toy_config(work,use_time=True,time_integration_stage='early',iega_evidence='interval',interval_rank=2)).eval()
             original={k:v.clone() for k,v in model.state_dict().items()}
             args=toy_inputs()
             with torch.no_grad():
@@ -75,13 +75,13 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(group(11,[4,10]),'high')
 
     def test_variants_preserve_dataset_hyperparameters(self):
-        base={'trade_off':.95,'tcbim_alpha':.03,'seed':2023,'use_time':True}
+        base={'trade_off':.95,'tfa_alpha':.03,'seed':2023,'use_time':True}
         for variant in VARIANTS:
             cfg=variant_config(base,variant)
             self.assertEqual(cfg['trade_off'],.95)
-            self.assertEqual(cfg['tcbim_alpha'],.03)
-            self.assertEqual(cfg['tdbia_evidence'],'interval' if variant=='full' else 'off')
-        self.assertEqual(base,{'trade_off':.95,'tcbim_alpha':.03,'seed':2023,'use_time':True})
+            self.assertEqual(cfg['tfa_alpha'],.03)
+            self.assertEqual(cfg['iega_evidence'],'interval' if variant=='taier' else 'off')
+        self.assertEqual(base,{'trade_off':.95,'tfa_alpha':.03,'seed':2023,'use_time':True})
 
     def test_cpu_measurement_does_not_invent_cuda_memory(self):
         values=[]

@@ -53,9 +53,11 @@ cover mechanism ablations, sensitivity, group analysis and efficiency.
 
 ## Code
 
-- `time_utils.py`: TFA.
+- `time_utils.py`: temporal feedback adaptation and joint relation bias.
 - `model/interval_evidence.py`: IEGA interval evidence.
-- `model/model.py`: dual-path sequential recommendation model.
-- `scripts/`: training and evaluation entry points.
+- `model/model.py`: TAIER dual-path recommendation model.
+- `scripts/run_experiment.py`: training and ablations.
+- `scripts/run_sensitivity.py`: parameter sensitivity.
+- `scripts/run_evaluation.py`: group analysis and efficiency measurements.
 
 Attribution: [BLADE and dataset sources](NOTICE.md).

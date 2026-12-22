@@ -12,19 +12,19 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from app.business.experiments import public
-from app.business.experiments.registry import build_records
+from app.business.experiments import training
+from app.business.experiments.checkpoint_registry import build_records
 from app.business.experiments.profiles import arguments_to_options
-from time_utils import TemporalBehaviorIntentModulator
+from time_utils import TemporalFeedbackAdaptation
 from helpers import test_workdir, toy_config
 
 
-class PublicTests(unittest.TestCase):
+class TrainingTests(unittest.TestCase):
     def test_dataset_names_match_folders_and_configs(self):
-        self.assertEqual(public.DATASETS, ['KuaiSAR', 'KuaiRand', 'QKA'])
+        self.assertEqual(training.DATASETS, ['KuaiSAR', 'KuaiRand', 'QKA'])
         self.assertEqual({p.name for p in (ROOT/'data').iterdir() if p.is_dir()},
-                         set(public.DATASETS))
-        for dataset in public.DATASETS:
+                         set(training.DATASETS))
+        for dataset in training.DATASETS:
             config = yaml.safe_load((ROOT/'config'/f'{dataset}.yaml').read_text(encoding='utf-8'))
             self.assertEqual(config['dataset'], dataset)
 
@@ -32,26 +32,26 @@ class PublicTests(unittest.TestCase):
         records=json.loads((ROOT/'config/full_profiles.json').read_text(encoding='utf-8'))['records']
         for record in records:
             before=arguments_to_options(record['command'][4:])
-            after=arguments_to_options(public.build_command(record['dataset'],'taier',2023,Path('audit'))[4:])
+            after=arguments_to_options(training.build_command(record['dataset'],'taier',2023,Path('audit'))[4:])
             for key in before.keys()|after.keys():
                 if key not in {'--model','--trainer','--experiment_tag','--run_dir','--output_dir'}:
                     self.assertEqual(before.get(key),after.get(key),(record['dataset'],key))
-        public.verify_data(public.DATASETS)
+        training.verify_data(training.DATASETS)
 
     def test_dry_run_nine_jobs(self):
         result=subprocess.run([sys.executable,'-B','scripts/run_experiment.py','--run-id','UNITTEST'],
                               cwd=ROOT,capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn('DRY RUN: 9 jobs',result.stdout)
-        self.assertFalse((public.PARENT/'UNITTEST').exists())
+        self.assertFalse((training.PARENT/'UNITTEST').exists())
 
-    def test_all_public_commands_parse_in_real_main(self):
+    def test_all_training_commands_parse_in_real_main(self):
         import main
         class StopBeforeData(Exception):
             pass
-        for dataset in public.DATASETS:
-            for method in public.METHODS:
-                command = public.build_command(dataset,method,2023,Path('audit'))
+        for dataset in training.DATASETS:
+            for method in training.METHODS:
+                command = training.build_command(dataset,method,2023,Path('audit'))
                 with patch.object(sys,'argv',['main.py',*command[4:]]), \
                      patch.object(main,'data_partition',side_effect=StopBeforeData), \
                      patch.object(main,'check_output_path'), redirect_stdout(io.StringIO()):
@@ -59,7 +59,7 @@ class PublicTests(unittest.TestCase):
                         main.main()
 
     def test_registry_uses_completed_job_checkpoint_only(self):
-        from model.model import BLADE
+        from model.model import TAIER
         from app.business.experiments.suite import METRICS
         with test_workdir() as base:
             jobs=[]
@@ -68,23 +68,23 @@ class PublicTests(unittest.TestCase):
                 folder=base/name
                 (folder/'logs').mkdir(parents=True)
                 (folder/'checkpoints').mkdir()
-                cfg=toy_config(folder/'checkpoints',dataset=public.DATASETS[0],use_time=True,
-                               tdbia_evidence='interval' if method=='taier' else 'off',
+                cfg=toy_config(folder/'checkpoints',dataset=training.DATASETS[0],use_time=True,
+                               iega_evidence='interval' if method=='taier' else 'off',
                                time_integration_stage='early',interval_rank=2)
-                torch.save(BLADE(cfg).state_dict(),folder/'checkpoints/toy.pth')
+                torch.save(TAIER(cfg).state_dict(),folder/'checkpoints/toy.pth')
                 (folder/'logs/resolved_config.json').write_text(json.dumps(cfg),encoding='utf-8')
                 jobs.append(dict(name=name,dataset=cfg['dataset'],control=method,seed=2023,
                                  status='finished',final_metrics={k:0.0 for k in METRICS}))
             (base/'suite.json').write_text(json.dumps(dict(jobs=jobs)),encoding='utf-8')
             records=build_records(base,2023)
-            self.assertEqual({r['variant'] for r in records},{'full','endpoint_full'})
+            self.assertEqual({r['variant'] for r in records},{'taier','taier-endpoint'})
             self.assertTrue(all(Path(r['checkpoint']).is_file() for r in records))
             self.assertTrue(all(len(r['checkpoint_sha256'])==64 for r in records))
 
     def test_ablation_conditions(self):
         for name in ('full','time_only','constant_time'):
             torch.manual_seed(42)
-            layer=TemporalBehaviorIntentModulator(8,600,conditioning_mode=name)
+            layer=TemporalFeedbackAdaptation(8,600,conditioning_mode=name)
             item=torch.randn(1,3,8)
             behavior=torch.randn(1,3,8)
             time=torch.tensor([[-1.,0.,30.]])

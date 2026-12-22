@@ -240,7 +240,7 @@ class TimeAwareFusion(nn.Module):
 
 
 class TimeFeatureEncoder(nn.Module):
-    """Multi-granularity time interval encoder for TC-BIM.
+    """Multi-granularity time interval encoder for TFA.
 
     Padding or missing intervals are represented by negative values and masked
     out. Real zero-second intervals remain valid and receive a dedicated flag
@@ -309,8 +309,8 @@ class TimeFeatureEncoder(nn.Module):
         return time_feature * valid_mask.to(time_feature.dtype)
 
 
-class DynamicBehaviorIntensityBias(nn.Module):
-    """TD-BIA: target-conditioned pairwise behavior-intensity attention bias."""
+class JointRelationBias(nn.Module):
+    """Pairwise joint item-behavior relation bias used by IEGA."""
 
     def __init__(
         self,
@@ -457,8 +457,8 @@ class TemporalContextEncoder(nn.Module):
         return context * valid_time_mask.to(context.dtype)
 
 
-class TemporalBehaviorIntentModulator(nn.Module):
-    """TC-BIM: time-conditioned behavior intent modulation before early fusion."""
+class TemporalFeedbackAdaptation(nn.Module):
+    """Temporal Feedback Adaptation before early fusion."""
 
     def __init__(
         self,
