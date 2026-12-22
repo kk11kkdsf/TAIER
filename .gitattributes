@@ -1,0 +1,4 @@
+# Preserve dataset bytes and SHA-256 fingerprints across platforms.
+data/KUA_real_time/*.txt -text
+data/KuaiRand_Pure_real_time_no_target_leak/*.txt -text
+data/Tenrec_QK_article_order_no_target_leak/*.txt -text

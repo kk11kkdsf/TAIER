@@ -1,0 +1,30 @@
+# Python and editor artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Private configuration and credentials
+private/
+.env
+.env.*
+*.pem
+*.key
+*.local.json
+
+# Run-owned artifacts, weights and derived caches
+/run/
+/output/
+/tmp/
+/data/evaluation_runs/
+/data/evaluation_checkpoints/
+*.pth
+*.pt
+*.ckpt
+*.pkl
+*.log

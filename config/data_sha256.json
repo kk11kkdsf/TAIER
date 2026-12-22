@@ -1,0 +1,20 @@
+{
+  "Tenrec_QK_article_order_no_target_leak": {
+    "valid.txt": "1150a5c5c6f66e955ae60cd8994517110eac1c891b67120eb63c41cfcad22a1b",
+    "between_val_test.txt": "1484f34dd522301337494bf1a748be93efba248f86f336a2f59906021ae7d73b",
+    "train.txt": "73925eeabc28f6b9c09acc9e82fc625f3fd389f4215b2ef0543bb34a2870aa39",
+    "test.txt": "078d60a3bd20dc5d4dbc946847fd00d45a0a2879d8d494f009ad4c99cffdd206"
+  },
+  "KuaiRand_Pure_real_time_no_target_leak": {
+    "valid.txt": "9188f2849fc0c0bfd20159b7a430f64cd351f75cea14f172b522672b40f709b4",
+    "between_val_test.txt": "2704bb3e3c234441082b07cb6da172bb8d8970e298ae42564ea6637b3dcc1ee8",
+    "train.txt": "348f30ea65ddcea948d9861019927e6ea0ff7e0f3dee785a88c3d49342d0c709",
+    "test.txt": "bddb941cc42d2b813dec602295a1e08523cf2d1ffc064c2370d645592c74a790"
+  },
+  "KUA_real_time": {
+    "valid.txt": "e381558ed8048b2d1ba5f026fbc2bd466d73f5899c7a908af67301578e04714b",
+    "between_val_test.txt": "fcb0e8939352beac876356f3d460488fbd3a4a81ac67f173b40a0f6724dc92f0",
+    "train.txt": "7b8ac6845ad048276ba2156281b2b700b0bc520b178637ba43c1ad667a17b01b",
+    "test.txt": "f5e00c00f4d496b13d555b367abc5ad2a77aa9fe240c654b9cace67d5a1de6c3"
+  }
+}
