@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import torch
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -19,6 +20,14 @@ from helpers import test_workdir, toy_config
 
 
 class PublicTests(unittest.TestCase):
+    def test_dataset_names_match_folders_and_configs(self):
+        self.assertEqual(public.DATASETS, ['KuaiSAR', 'KuaiRand', 'QKA'])
+        self.assertEqual({p.name for p in (ROOT/'data').iterdir() if p.is_dir()},
+                         set(public.DATASETS))
+        for dataset in public.DATASETS:
+            config = yaml.safe_load((ROOT/'config'/f'{dataset}.yaml').read_text(encoding='utf-8'))
+            self.assertEqual(config['dataset'], dataset)
+
     def test_full_profiles_and_dataset_hashes(self):
         records=json.loads((ROOT/'config/full_profiles.json').read_text(encoding='utf-8'))['records']
         for record in records:

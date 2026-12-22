@@ -5,8 +5,7 @@ import sys
 from .parameters import BASE_ARGS, DYNAMIC_INTENSITY_ARGS, TIME_ARGS
 
 
-DATASETS = ['KUA_real_time', 'KuaiRand_Pure_real_time_no_target_leak',
-            'Tenrec_QK_article_order_no_target_leak']
+DATASETS = ['KuaiSAR', 'KuaiRand', 'QKA']
 CONTROLS = ['e1_time_reassign', 'e1_semantic_capacity', 'e2a_base_relation', 'e2b_matched_prefix']
 FULL_METHODS = dict(zip(DATASETS, ['tcbim_tdbia', 'tcbim_tdbia_soft_alpha003', 'tcbim_tdbia_soft_alpha003']))
 TIME_CAPS = dict(zip(DATASETS, [28800, 172800, 600]))

@@ -2,7 +2,7 @@
 
 ## Fixed profile
 
-| Parameter | KuaiSAR | KuaiRand | QK-Article |
+| Parameter | KuaiSAR | KuaiRand | QKA |
 | --- | ---: | ---: | ---: |
 | Dual-path fusion coefficient | 0.90 | 0.95 | 0.95 |
 | TFA modulation amplitude | 0.10 | 0.03 | 0.03 |

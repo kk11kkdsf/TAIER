@@ -8,7 +8,7 @@
         "-u",
         "main.py",
         "--dataset",
-        "KuaiRand_Pure_real_time_no_target_leak",
+        "KuaiRand",
         "--seed",
         "2023",
         "--max_epochs",
@@ -103,7 +103,7 @@
         "cf_weight": 0.1,
         "click_prob": 0.2,
         "contrast_type": "InstanceCL",
-        "dataset": "KuaiRand_Pure_real_time_no_target_leak",
+        "dataset": "KuaiRand",
         "decay_factor": 0.9,
         "dropout": 0.3,
         "dynamic_behavior_similarity_alpha_init": 0,
@@ -167,7 +167,7 @@
         "user_num": 4337,
         "weight_decay": 0
       },
-      "dataset": "KuaiRand_Pure_real_time_no_target_leak"
+      "dataset": "KuaiRand"
     },
     {
       "provenance": "Default TAIER configuration",
@@ -177,7 +177,7 @@
         "-u",
         "main.py",
         "--dataset",
-        "KUA_real_time",
+        "KuaiSAR",
         "--seed",
         "2023",
         "--max_epochs",
@@ -272,7 +272,7 @@
         "cf_weight": 0.1,
         "click_prob": 0.2,
         "contrast_type": "InstanceCL",
-        "dataset": "KUA_real_time",
+        "dataset": "KuaiSAR",
         "decay_factor": 0.9,
         "dropout": 0.3,
         "dynamic_behavior_similarity_alpha_init": 0.005,
@@ -336,7 +336,7 @@
         "user_num": 3812,
         "weight_decay": 0
       },
-      "dataset": "KUA_real_time"
+      "dataset": "KuaiSAR"
     },
     {
       "provenance": "Default TAIER configuration",
@@ -346,7 +346,7 @@
         "-u",
         "main.py",
         "--dataset",
-        "Tenrec_QK_article_order_no_target_leak",
+        "QKA",
         "--seed",
         "2023",
         "--max_epochs",
@@ -441,7 +441,7 @@
         "cf_weight": 0.1,
         "click_prob": 0.2,
         "contrast_type": "InstanceCL",
-        "dataset": "Tenrec_QK_article_order_no_target_leak",
+        "dataset": "QKA",
         "decay_factor": 0.9,
         "dropout": 0.3,
         "dynamic_behavior_similarity_alpha_init": 0,
@@ -505,7 +505,7 @@
         "user_num": 5000,
         "weight_decay": 0
       },
-      "dataset": "Tenrec_QK_article_order_no_target_leak"
+      "dataset": "QKA"
     }
   ]
 }

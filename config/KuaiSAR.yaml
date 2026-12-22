@@ -3,7 +3,7 @@ adam_beta1: 0.9
 adam_beta2: 0.999
 decay_factor: 0.9
 config_files: ./config/
-dataset: Tenrec_QK_article_order_no_target_leak
+dataset: KuaiSAR
 eval_freq: 5
 init_std: 0.02
 log_freq: 1
@@ -14,15 +14,10 @@ run_dir: ./run
 weight_decay: 0.0
 maxlen: 50
 use_time: true
-time_module: tcbim
-max_time: 600
+max_time: 3000
 time_fusion: add
 time_model_type: interval
 time_integration_stage: early # early, mid, both, none
-time_bucket_boundaries: [0, 60, 600, 3600, 21600, 86400]
-tcbim_alpha: 0.1
-tcbim_gate_bias: -2.0
-tcbim_context_encoder: mlp
 use_dynamic_behavior_intensity: false
 dynamic_intensity_alpha_max: 0.05
 dynamic_intensity_alpha_init: 0.005

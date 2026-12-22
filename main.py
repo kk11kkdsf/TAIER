@@ -27,7 +27,7 @@ def main():
     parser = argparse.ArgumentParser()
 
     # main args
-    parser.add_argument('--dataset', default='QKV', type=str)
+    parser.add_argument('--dataset', default='KuaiSAR', type=str)
     parser.add_argument('--config_files', type=str, default='./config/', help='config yaml files')
     parser.add_argument('--output_dir', type=str, help='checkpoint output directory')
     parser.add_argument('--run_dir', type=str, help='training log output directory')

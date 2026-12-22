@@ -3,7 +3,7 @@ adam_beta1: 0.9
 adam_beta2: 0.999
 decay_factor: 0.9
 config_files: ./config/
-dataset: KuaiRand_Pure_real_time_no_target_leak
+dataset: KuaiRand
 eval_freq: 5
 init_std: 0.02
 log_freq: 1

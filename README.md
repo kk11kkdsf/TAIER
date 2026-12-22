@@ -18,7 +18,7 @@ pip install -r requirements.txt
 
 ## Datasets
 
-KuaiSAR, KuaiRand and QK-Article use the prepared splits under `data/`.
+KuaiSAR, KuaiRand and QKA use the prepared splits under `data/`.
 See [dataset format and sources](data/README.md).
 
 ## Run TAIER

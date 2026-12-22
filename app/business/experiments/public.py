@@ -17,7 +17,6 @@ from .profiles import (DATASETS, BASE_ARGS, DYNAMIC_INTENSITY_ARGS, TIME_ARGS,
 
 ROOT = Path(__file__).resolve().parents[3]
 PARENT = ROOT / 'run/taier'
-ALIASES = dict(zip(('KuaiSAR', 'KuaiRand', 'QK-Article'), DATASETS))
 METHODS = ('taier', 'blade', 'tfa', 'iega', 'tfa-time-only', 'tfa-fixed-time',
            'tfa-reassigned-time', 'tfa-semantic-res', 'iega-base',
            'iega-endpoint', 'taier-endpoint', 'taier-prefix', 'tsape')
@@ -113,7 +112,7 @@ def aggregate(base, jobs):
 
 def cli():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--datasets', nargs='+', choices=tuple(ALIASES)+tuple(DATASETS), default=list(ALIASES))
+    parser.add_argument('--datasets', nargs='+', choices=DATASETS, default=DATASETS)
     parser.add_argument('--methods', nargs='+', choices=METHODS, default=['taier'])
     parser.add_argument('--seeds', type=int, nargs='+', default=[2023, 2024, 2025])
     parser.add_argument('--max-epochs', type=int, default=150)
@@ -124,7 +123,6 @@ def cli():
     parser.add_argument('--background', action='store_true')
     parser.add_argument('--watch', action='store_true')
     args = parser.parse_args()
-    args.datasets = [ALIASES.get(d, d) for d in args.datasets]
     try:
         run_id = suite.validate_id(args.run_id or datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
         if args.max_epochs < 5 or not 1 <= args.rank <= 64 or any(not 0 <= s < 2**31 for s in args.seeds):
