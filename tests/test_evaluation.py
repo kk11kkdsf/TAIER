@@ -1,9 +1,12 @@
 from contextlib import redirect_stdout
 import copy
+import csv
+import hashlib
 import io
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -12,7 +15,8 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from helpers import toy_config,toy_inputs,test_workdir
 from model.model import TAIER
-from app.business.experiments.evaluation import Capture,WeightedStats,metrics,output_ranks,quantiles,group,checkpoint_records,instantiate
+from app.business.experiments import evaluation
+from app.business.experiments.evaluation import metrics,output_ranks,group,instantiate
 from app.business.experiments.evaluation_queue import build_jobs
 from app.business.experiments.measurement import variant_config,VARIANTS,measure
 
@@ -41,29 +45,41 @@ class EvaluationTests(unittest.TestCase):
                     self.assertEqual(restored.iega_evidence,cfg['iega_evidence'])
                     self.assertTrue(all(torch.equal(v,restored.state_dict()[k]) for k,v in model.state_dict().items()))
 
-    def test_capture_does_not_change_native_output_or_weights(self):
+    def test_group_analysis_uses_only_full_checkpoint_and_preserves_metrics(self):
         with test_workdir() as work:
             torch.manual_seed(2023)
-            model=TAIER(toy_config(work,use_time=True,time_integration_stage='early',iega_evidence='interval',interval_rank=2)).eval()
-            original={k:v.clone() for k,v in model.state_dict().items()}
-            args=toy_inputs()
+            cfg=toy_config(work,dataset='KuaiSAR',use_time=True,time_integration_stage='early',iega_evidence='interval',interval_rank=2)
+            model=TAIER(cfg).eval()
+            checkpoint=work/'taier.pth'
+            torch.save(model.state_dict(),checkpoint)
+            users,items,times,behaviors,target=toy_inputs()
+            truth=torch.tensor([[8],[9]])
+            batch=(users,items,behaviors,times,items,target,items,truth)
             with torch.no_grad():
-                expected=model(*args)
-                cap=Capture(model)
-                actual=model(*args)
-                self.assertTrue(torch.equal(expected,actual))
-                self.assertEqual(len(cap.attention),1)
-                self.assertIsNotNone(cap.correction)
-                self.assertTrue(torch.isfinite(cap.nonlinear_delta).all())
-                cap.close()
-            self.assertTrue(all(torch.equal(v,original[k]) for k,v in model.state_dict().items()))
-
-    def test_pair_weighted_statistics_not_batch_average(self):
-        stats=WeightedStats()
-        stats.add('x',torch.tensor([1.,3.]),torch.tensor([True,True]))
-        stats.add('x',torch.tensor([8.]),torch.tensor([True]))
-        self.assertEqual(stats.result()['x']['mean_abs'],4)
-        self.assertEqual(stats.result()['x']['count'],3)
+                ranks,_=output_ranks(model,model(*toy_inputs()),batch)
+            expected=metrics(ranks)
+            digest=hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+            record=dict(dataset='KuaiSAR',variant='taier',config=cfg,checkpoint=str(checkpoint),
+                        checkpoint_sha256=digest,expected_metrics={k:f'{v:.4f}' for k,v in expected.items()})
+            samples=[tuple(t[n] for t in batch) for n in range(len(users))]
+            data=({1:[[8],[8],[9]],2:[[8],[10]]},{},{},{},set(range(1,5)),set(range(1,33)),3)
+            with patch.object(evaluation,'checkpoint_records',return_value=[record]), \
+                 patch.object(evaluation,'data_partition',return_value=data), \
+                 patch.object(evaluation,'BehaviorSetSequentialRecDataset',return_value=samples), \
+                 patch.object(evaluation,'instantiate',wraps=instantiate) as load, redirect_stdout(io.StringIO()):
+                result=evaluation.analyze('KuaiSAR',work,cpu=True)
+            self.assertEqual(load.call_count,1)
+            self.assertEqual(result['full_metrics'],expected)
+            self.assertEqual(hashlib.sha256(checkpoint.read_bytes()).hexdigest(),digest)
+            self.assertNotIn('process_statistics',result)
+            with (work/'groups.csv').open(encoding='utf-8-sig') as handle:
+                groups=list(csv.DictReader(handle))
+            for dimension in ('frequency_group','richness_group'):
+                selected=[row for row in groups if row['dimension']==dimension]
+                self.assertEqual(sum(int(row['n']) for row in selected),len(users))
+                for metric,value in expected.items():
+                    weighted=sum(int(row['n'])*float(row['full_'+metric]) for row in selected)/len(users)
+                    self.assertAlmostEqual(weighted,value)
 
     def test_metrics_and_empty_groups(self):
         result=metrics([1,6,11,21])

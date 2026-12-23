@@ -15,9 +15,6 @@ from time_utils import (
 )
     
 class BasicModel(nn.Module):
-    '''
-    put some public attributes and methods here...
-    '''
     def __init__(self, config):
         super(BasicModel, self).__init__()
 
@@ -33,19 +30,13 @@ class BasicModel(nn.Module):
         self.dropout_rate = config['dropout']
         self.init_std = config['init_std']
         
-        self.hidden_dims = config['hidden_dims']
-        self.dropout_rate = config['dropout']
-        self.init_std = config['init_std']
         self.num_experts = config['num_experts']
         self.save_path = config['output_dir']
         self.num_blocks = config['num_blocks']
         self.num_heads = config['num_heads']
         self.no = config['no']
-        self.use_mutl_gate=False
-        self.save_path = config['output_dir']
         if not os.path.exists(self.save_path):
             os.makedirs(self.save_path)
-        self.no = config['no']
         self.model_name = str(self.__class__.__name__)
         intensity_tag = ""
         if config.get('use_joint_bias', False):
@@ -118,7 +109,6 @@ class GatedFusion(nn.Module):
         feat1_weighted = a * weights[..., 0].unsqueeze(-1)  # [B, L, D]
         feat2_weighted = b * weights[..., 1].unsqueeze(-1)  # [B, L, D]
         output = feat1_weighted + feat2_weighted
-        #output=
         return output
 class GatedFusion1(nn.Module):
     def __init__(self, input_dim):
@@ -129,7 +119,6 @@ class GatedFusion1(nn.Module):
         concat = torch.cat([a, b], dim=-1)
         gate = torch.sigmoid(self.gate_layer(concat))
         output = gate * a + (1 - gate) * b
-        #output=
         return output
 class EarlyModel(nn.Module):
     def __init__(self,config):
@@ -168,12 +157,10 @@ class TAIER(BasicModel):
     def __init__(self,config):
         super(TAIER, self).__init__(config=config)
         self.trade_off = config['trade_off']
-        # Add behavior prediction head
         self.emb_layernorm = nn.LayerNorm(self.hidden_dims, eps=config.get('layer_norm_eps', 1e-12))
         # embedding
         self.item_emb = nn.Embedding(self.item_num+1, self.hidden_dims, padding_idx=0)
         self.pos_emb = nn.Embedding(self.maxlen, self.hidden_dims,padding_idx=0)
-        #self.pos_emb = nn.Embedding(self.maxlen, self.hidden_dims)
         self.behavior_emb=nn.Embedding(self.behavior_types+1, self.hidden_dims, padding_idx=0)
         self.user_factors=nn.Embedding(self.user_num+1, self.behavior_types, padding_idx=0)
         self.emb_dropout = nn.Dropout(p=self.dropout_rate)
@@ -231,7 +218,6 @@ class TAIER(BasicModel):
                 layer_norm_eps=config.get('layer_norm_eps', 1e-12),
             )
         #mask
-        self.click_only_mask=None
         self.padding_mask = None
         self.attn_mask = None
         #early_fusion

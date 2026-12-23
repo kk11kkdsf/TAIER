@@ -5,9 +5,10 @@ import torch
 import random
 import numpy as np
 from collections import defaultdict
-import os
 from datasets import BehaviorSetSequentialRecDataset
 from torch.utils.data import DataLoader, RandomSampler, SequentialSampler
+
+SUPPORTED_DATASETS = ('KuaiSAR', 'KuaiRand', 'QKA')
 
 main_args_list = [
     'dataset',
@@ -140,6 +141,8 @@ def determine_behavior_type(l):
     return idx
 
 def data_partition(dataset_name):
+    if dataset_name not in SUPPORTED_DATASETS:
+        raise ValueError(f'Unsupported dataset: {dataset_name}. Choose from {", ".join(SUPPORTED_DATASETS)}')
     userset = set()
     itemset = set()
     all_behavior_type = 0
@@ -151,88 +154,67 @@ def data_partition(dataset_name):
 
     base_path = './data/' + dataset_name + os.sep
     interaction_count =0
-    dataset_prefix = dataset_name[:3].upper()
-    if (
-        dataset_prefix == 'QKV'
-        or dataset_prefix == 'QKA'
-        or dataset_prefix == 'KUA'
-        or dataset_name.startswith('Taobao')
-        or dataset_name.startswith('Tmall')
-        or dataset_name.startswith('ECommerce')
-        or dataset_name.startswith('RetailRocket')
-        or dataset_name.startswith('JDsearch')
-        or dataset_name.startswith('TsinghuaShortVideo')
-        or dataset_name.startswith('Tenrec')
-    ):
+    train_data_path = base_path + 'train.txt'
+    valid_data_path = base_path + 'valid.txt'
+    test_data_path = base_path + 'test.txt'
+    bvt_data_path = base_path + 'between_val_test.txt'
 
-        train_data_path = base_path + 'train.txt'
-        valid_data_path = base_path + 'valid.txt'
-        test_data_path = base_path + 'test.txt'
-        bvt_data_path = base_path + 'between_val_test.txt'
+    path_list = [train_data_path, valid_data_path, bvt_data_path, test_data_path]
+    dict_list = [user_train, user_valid, user_bvt, user_test]
 
-        path_list = [train_data_path, valid_data_path, bvt_data_path, test_data_path]
-        dict_list = [user_train, user_valid, user_bvt, user_test]
+    import re
+    from calendar import timegm
+    from datetime import datetime
 
-        import re
-        from calendar import timegm
-        from datetime import datetime
+    for path, user_dict in zip(path_list, dict_list):
+        with open(path, 'r', encoding='utf-8') as f:
+            for line in f:
+                tokens = line.rstrip().split(',')
+                if len(tokens) < 3:
+                    continue
+                try:
+                    u = int(tokens[0])
+                    i = int(tokens[1])
+                except ValueError:
+                    continue
 
-        for path, dict in zip(path_list, dict_list):
-            with open(path, 'r', encoding='utf-8') as f:
-                for line in f:
-                    tokens = line.rstrip().split(',')
-                    if len(tokens) < 3:
-                        continue
+                # Detect the optional timestamp in the final column.
+                timestamp = None
+                maybe_ts = tokens[-1]
+                ts_detected = False
+                if re.search(r"\d{4}-\d{2}-\d{2}", maybe_ts) and ("-" in maybe_ts or ":" in maybe_ts):
+                    ts_detected = True
+
+                if ts_detected and len(tokens) >= 4:
+                    behavior_tokens = tokens[2:-1]
                     try:
-                        u = int(tokens[0])
-                        i = int(tokens[1])
+                        timestamp = timegm(datetime.strptime(maybe_ts, "%Y-%m-%d %H:%M:%S").timetuple())
+                    except Exception:
+                        try:
+                            timestamp = timegm(datetime.strptime(maybe_ts, "%Y/%m/%d %H:%M:%S").timetuple())
+                        except Exception:
+                            timestamp = None
+                else:
+                    behavior_tokens = tokens[2:]
+
+                behavior_set = []
+                for b in behavior_tokens:
+                    try:
+                        behavior_set.append(int(b))
                     except ValueError:
                         continue
 
-                    # detect if last token is a timestamp like 'YYYY-MM-DD HH:MM:SS'
-                    timestamp = None
-                    maybe_ts = tokens[-1]
-                    ts_detected = False
-                    if re.search(r"\d{4}-\d{2}-\d{2}", maybe_ts) and ("-" in maybe_ts or ":" in maybe_ts):
-                        ts_detected = True
+                if not behavior_set:
+                    continue
 
-                    if ts_detected and len(tokens) >= 4:
-                        behavior_tokens = tokens[2:-1]
-                        # try parsing timestamp
-                        try:
-                            timestamp = timegm(datetime.strptime(maybe_ts, "%Y-%m-%d %H:%M:%S").timetuple())
-                        except Exception:
-                            try:
-                                timestamp = timegm(datetime.strptime(maybe_ts, "%Y/%m/%d %H:%M:%S").timetuple())
-                            except Exception:
-                                timestamp = None
-                    else:
-                        behavior_tokens = tokens[2:]
-
-                    behavior_set = []
-                    for b in behavior_tokens:
-                        try:
-                            behavior_set.append(int(b))
-                        except ValueError:
-                            # malformed behavior field, skip it
-                            continue
-
-                    if not behavior_set:
-                        continue
-
-                    bt = determine_behavior_type(behavior_set)
-
-                    # Here, we ignore sets that are entirely composed of zeros
-                    # (real negative feedback).
-                    if bt != 0:
-                        userset.add(u)
-                        itemset.add(i)
-                        all_behavior_type = max(bt, all_behavior_type)
-                        # store timestamp if parsed, else 0.0
-                        dict[u].append([i, behavior_set, float(timestamp) if timestamp is not None else 0.0])
-                        interaction_count += 1
-                    else:
-                        continue
+                bt = determine_behavior_type(behavior_set)
+                # Ignore feedback sets composed entirely of zeros.
+                if bt != 0:
+                    userset.add(u)
+                    itemset.add(i)
+                    all_behavior_type = max(bt, all_behavior_type)
+                    user_dict[u].append([i, behavior_set, float(timestamp) if timestamp is not None else 0.0])
+                    interaction_count += 1
 
     item_id_mapping = {old_id: new_id for new_id, old_id in enumerate(sorted(itemset), 1)}
       # 重新映射所有数据集中的物品ID

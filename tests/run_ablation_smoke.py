@@ -20,7 +20,7 @@ def main():
     reports = []
     for control in ('full', 'time_only', 'constant_time', 'causal_time', 'semantic_capacity', 'base_relation', 'matched_prefix'):
         work = base / control
-        data = work / 'data/KUA_SYNTHETIC_MECHANISM'
+        data = work / 'data/KuaiSAR'
         data.mkdir(parents=True)
         start = datetime(2020, 1, 1)
         for split in ('train', 'valid', 'between_val_test', 'test'):
@@ -34,7 +34,7 @@ def main():
                     lines.append(','.join(map(str, [user, item, *behavior])) + ',' + timestamp)
             (data / (split + '.txt')).write_text('\n'.join(lines) + '\n', encoding='utf-8')
         native = control in {'full', 'time_only', 'constant_time'}
-        cfg = toy_config('./checkpoints', dataset='KUA_SYNTHETIC_MECHANISM', run_dir='./logs',
+        cfg = toy_config('./checkpoints', dataset='KuaiSAR', run_dir='./logs',
                          experiment_tag='smoke_' + control, use_time=control != 'base_relation',
                          time_integration_stage='none' if control == 'base_relation' else 'early',
                          use_joint_bias=control in {'base_relation', 'matched_prefix', 'full'},

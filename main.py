@@ -1,7 +1,7 @@
 import argparse
 import importlib
 from utils import set_color, load_config_files, show_args_info, setup_global_seed, \
-    check_output_path, data_partition, data_preparation
+    check_output_path, data_partition, data_preparation, SUPPORTED_DATASETS
 import torch
 import json
 from pathlib import Path
@@ -27,7 +27,7 @@ def main():
     parser = argparse.ArgumentParser()
 
     # main args
-    parser.add_argument('--dataset', default='KuaiSAR', type=str)
+    parser.add_argument('--dataset', default='KuaiSAR', choices=SUPPORTED_DATASETS)
     parser.add_argument('--config_files', type=str, default='./config/', help='config yaml files')
     parser.add_argument('--output_dir', type=str, help='checkpoint output directory')
     parser.add_argument('--run_dir', type=str, help='training log output directory')
@@ -73,7 +73,7 @@ def main():
     parser.add_argument('--mechanism_seed', type=int, help='seed for deterministic ablation sampling')
     parser.add_argument('--capacity_tolerance', type=float, help='active parameter matching tolerance for semantic control')
 
-    # dynamic behavior intensity attention args
+    # IEGA arguments
     parser.add_argument('--iega_evidence', choices=['off', 'interval'])
     parser.add_argument('--interval_rank', type=int)
     parser.add_argument('--independent_behavior_relation', type=str2bool, nargs='?', const=True, help='retain the behavior relation when joint bias is disabled')
@@ -192,6 +192,5 @@ def main():
                 model.dynamic_behavior_intensity.raw_head_scale.detach().tanh()).cpu().tolist()
             (diagnostic_dir / 'interval_parameters.json').write_text(
                 json.dumps(parameters, indent=2), encoding='utf-8')
-        print('IEGA interval evidence diagnostics: ' + json.dumps(diagnostics), flush=True)
 if __name__ == '__main__':
     main()

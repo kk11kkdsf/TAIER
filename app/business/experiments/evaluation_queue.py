@@ -132,14 +132,13 @@ def cli():
         if 'analysis' in args.tasks:
             records=checkpoint_records()
             for dataset in args.datasets:
-                for variant in ('taier','taier-endpoint'):
-                    matches=[r for r in records if r['dataset']==dataset and r['variant']==variant]
-                    if len(matches)!=1:
-                        raise ValueError(f'Require one {variant} checkpoint for {dataset}')
-                    record=matches[0]
-                    checkpoint=ROOT/record['checkpoint']
-                    if not checkpoint.is_file() or hashlib.sha256(checkpoint.read_bytes()).hexdigest()!=record['checkpoint_sha256']:
-                        raise ValueError('Missing or changed checkpoint: '+str(checkpoint))
+                matches=[r for r in records if r['dataset']==dataset and r['variant']=='taier']
+                if len(matches)!=1:
+                    raise ValueError(f'Require one TAIER checkpoint for {dataset}')
+                record=matches[0]
+                checkpoint=ROOT/record['checkpoint']
+                if not checkpoint.is_file() or hashlib.sha256(checkpoint.read_bytes()).hexdigest()!=record['checkpoint_sha256']:
+                    raise ValueError('Missing or changed checkpoint: '+str(checkpoint))
     except ValueError as error:
         parser.error(str(error))
     base=PARENT/run_id

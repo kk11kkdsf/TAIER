@@ -329,7 +329,6 @@ class TAIERTrainer(Trainer):
         bce_total_loss = 0.0
         joint_total_loss = 0.0
         cl_total_loss = 0.0
-        bce_behavior_total_loss = 0.0
         iter_data = tqdm(enumerate(dataloader), total=len(dataloader))
         for i, (id_tensors,aug_tensors) in iter_data:
             '''

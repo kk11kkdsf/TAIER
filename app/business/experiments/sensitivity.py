@@ -107,8 +107,6 @@ def validate_command(job, reference):
 
 def validate_resolved_config(config):
     """Runs after real data preparation; checks inherited YAML settings and data dimensions too."""
-    if config['dataset'].startswith('KUA_SYNTHETIC_SENSITIVITY'):
-        return {'scope': 'synthetic_software_verification_only'}
     record = references()[config['dataset']]
     tag = config.get('experiment_tag', '')
     allowed = set(OPERATIONAL)

@@ -21,12 +21,17 @@ from helpers import test_workdir, toy_config
 
 class TrainingTests(unittest.TestCase):
     def test_dataset_names_match_folders_and_configs(self):
+        from utils import SUPPORTED_DATASETS, data_partition
         self.assertEqual(training.DATASETS, ['KuaiSAR', 'KuaiRand', 'QKA'])
+        self.assertEqual(list(SUPPORTED_DATASETS), training.DATASETS)
         self.assertEqual({p.name for p in (ROOT/'data').iterdir() if p.is_dir()},
                          set(training.DATASETS))
         for dataset in training.DATASETS:
             config = yaml.safe_load((ROOT/'config'/f'{dataset}.yaml').read_text(encoding='utf-8'))
             self.assertEqual(config['dataset'], dataset)
+        for dataset in ('QKV', 'Taobao', 'Tmall', 'JDsearch', 'KUA_real_time'):
+            with self.assertRaisesRegex(ValueError, 'Unsupported dataset'):
+                data_partition(dataset)
 
     def test_full_profiles_and_dataset_hashes(self):
         records=json.loads((ROOT/'config/full_profiles.json').read_text(encoding='utf-8'))['records']
@@ -77,7 +82,8 @@ class TrainingTests(unittest.TestCase):
                                  status='finished',final_metrics={k:0.0 for k in METRICS}))
             (base/'suite.json').write_text(json.dumps(dict(jobs=jobs)),encoding='utf-8')
             records=build_records(base,2023)
-            self.assertEqual({r['variant'] for r in records},{'taier','taier-endpoint'})
+            self.assertEqual({r['variant'] for r in records},{'taier'})
+            self.assertEqual(len(records), 1)
             self.assertTrue(all(Path(r['checkpoint']).is_file() for r in records))
             self.assertTrue(all(len(r['checkpoint_sha256'])==64 for r in records))
 
