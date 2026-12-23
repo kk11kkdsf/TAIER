@@ -7,12 +7,12 @@ Attention (IEGA) in the [BLADE](https://github.com/WindSighiii/BLADE) dual-path 
 
 ## Installation
 
-Python 3.10, PyTorch 2.5.1 (CUDA 12.1 example):
+Python 3.10, PyTorch 2.7.1 (CUDA 11.8):
 
 ```bash
 conda create -n taier python=3.10
 conda activate taier
-pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cu118
 pip install -r requirements.txt
 ```
 

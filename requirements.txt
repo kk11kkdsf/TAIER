@@ -1,4 +1,4 @@
-# Install the appropriate PyTorch 2.5.1 CUDA wheel separately (see README).
+# Install PyTorch 2.7.1 with CUDA 11.8 separately (see README).
 numpy==2.0.1
 scipy==1.15.3
 PyYAML==6.0.3
