@@ -17,7 +17,7 @@ use_time: true
 max_time: 3000
 time_fusion: add
 time_model_type: interval
-time_integration_stage: early # early, mid, both, none
+time_integration_stage: early # early or none
 use_joint_bias: false
 joint_bias_max: 0.05
 joint_bias_init: 0.005

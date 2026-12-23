@@ -24,18 +24,16 @@ def _match_seq_len(x: torch.Tensor, target_len: int, pad_first: bool = True) -> 
 def preprocess_time_seq(
     time_seq: torch.Tensor,
     max_time: float,
-    model_type: str = "user",
+    model_type: str = "interval",
     pad_first: bool = True,
     target_len: int = None,
 ) -> torch.Tensor:
-    """Preprocess timestamp or interval sequence for TSAPE-style time encoding.
+    """Preprocess adjacent intervals for TSAPE-style time encoding.
 
     Args:
-        time_seq: [B, T]. For ``model_type='user'`` this is usually absolute
-            timestamps padded with 0. For ``model_type='interval'`` it is
-            already adjacent time intervals, with negative values as padding.
+        time_seq: [B, T] adjacent intervals, with negative values as padding.
         max_time: upper bound used for clipping and normalization.
-        model_type: ``'user'`` means compute adjacent timestamp differences.
+        model_type: ``'interval'``.
         pad_first: where to put zero padding when length alignment is needed.
         target_len: item sequence length. If provided, output is aligned to it.
 
@@ -43,47 +41,16 @@ def preprocess_time_seq(
         Tensor with shape [B, target_len, 1] if ``target_len`` is provided,
         otherwise [B, T', 1].
     """
-    time_seq = time_seq.float()
-
-    if model_type == "user":
-        raw_diff = torch.diff(time_seq, dim=1)
-        valid_pair = (time_seq[:, 1:] > 0) & (time_seq[:, :-1] > 0)
-        time_diff = torch.where(valid_pair, raw_diff, torch.zeros_like(raw_diff))
-    elif model_type == "interval":
-        time_diff = time_seq
-    else:
-        time_diff = time_seq
+    if model_type != "interval":
+        raise ValueError("TSAPE requires adjacent time intervals")
+    time_diff = time_seq.float()
 
     if target_len is not None:
         time_diff = _match_seq_len(time_diff, target_len, pad_first=pad_first)
-    elif model_type == "user" and pad_first:
-        time_diff = torch.cat([torch.zeros_like(time_seq[:, :1]), time_diff], dim=1)
 
     denom = float(max_time) if float(max_time) != 0.0 else 1.0
     time_diff = torch.clamp(time_diff, min=0.0, max=float(max_time)) / denom
     return time_diff.unsqueeze(-1)
-
-
-def build_time_valid_mask(
-    time_seq: torch.Tensor,
-    model_type: str = "user",
-    pad_first: bool = True,
-    target_len: int = None,
-) -> torch.Tensor:
-    """Build [B, L, 1] mask for positions with valid time information."""
-    if model_type == "user":
-        valid = (time_seq[:, 1:] > 0) & (time_seq[:, :-1] > 0)
-    elif model_type == "interval":
-        valid = time_seq >= 0
-    else:
-        valid = time_seq > 0
-
-    valid = valid.float()
-    if target_len is not None:
-        valid = _match_seq_len(valid, target_len, pad_first=pad_first)
-    elif model_type == "user" and pad_first:
-        valid = torch.cat([torch.zeros_like(time_seq[:, :1]), valid], dim=1)
-    return valid.unsqueeze(-1)
 
 
 class SEBlock(nn.Module):
@@ -108,7 +75,7 @@ class TimeAwareEncoder(nn.Module):
     """TSAPE-style time interval encoder.
 
     Input:
-        time_seq: [B, T] timestamp sequence or interval sequence.
+        time_seq: [B, T] adjacent time intervals.
         target_len: item sequence length L.
 
     Output:
@@ -168,7 +135,7 @@ class TimeAwareEncoder(nn.Module):
         self,
         time_seq: torch.Tensor,
         target_len: int,
-        model_type: str = "user",
+        model_type: str = "interval",
         pad_first: bool = True,
     ) -> torch.Tensor:
         time_input = preprocess_time_seq(
@@ -186,11 +153,7 @@ class TimeAwareEncoder(nn.Module):
 
 
 class TimeAwareFusion(nn.Module):
-    """Fuse item sequence embeddings with TSAPE time vectors.
-
-    ``fusion='add'`` follows the original TSAPE implementation.
-    ``fusion='gate'`` is kept for ablation experiments.
-    """
+    """Fuse item sequence embeddings with TSAPE time vectors by addition."""
 
     def __init__(
         self,
@@ -202,8 +165,8 @@ class TimeAwareFusion(nn.Module):
         fusion: str = "add",
     ):
         super().__init__()
-        if fusion not in {"add", "gate"}:
-            raise ValueError("fusion must be either 'add' or 'gate'")
+        if fusion != "add":
+            raise ValueError("TSAPE uses additive time fusion")
 
         self.fusion = fusion
         self.time_encoder = TimeAwareEncoder(
@@ -213,17 +176,12 @@ class TimeAwareFusion(nn.Module):
             initializer_range=initializer_range,
             dropout_prob=dropout_prob,
         )
-        self.gate = (
-            nn.Linear(hidden_size * 2, hidden_size)
-            if fusion == "gate"
-            else None
-        )
 
     def forward(
         self,
         seq_emb: torch.Tensor,
         time_seq: torch.Tensor,
-        model_type: str = "user",
+        model_type: str = "interval",
         pad_first: bool = True,
     ) -> torch.Tensor:
         time_vector = self.time_encoder(
@@ -232,11 +190,7 @@ class TimeAwareFusion(nn.Module):
             model_type=model_type,
             pad_first=pad_first,
         )
-        if self.fusion == "add":
-            return seq_emb + time_vector
-
-        gate = torch.sigmoid(self.gate(torch.cat([seq_emb, time_vector], dim=-1)))
-        return seq_emb + gate * time_vector
+        return seq_emb + time_vector
 
 
 class TimeFeatureEncoder(nn.Module):
@@ -417,10 +371,11 @@ class TemporalContextEncoder(nn.Module):
         layer_norm_eps: float = 1e-12,
         dropout_prob: float = 0.0,
         encoder_type: str = "mlp",
-        num_heads: int = 1,
     ):
         super().__init__()
         self.encoder_type = encoder_type.lower()
+        if self.encoder_type != "mlp":
+            raise ValueError("TFA uses an MLP context encoder")
         self.input_proj = nn.Sequential(
             nn.Linear(hidden_size * 3, hidden_size),
             nn.LayerNorm(hidden_size, eps=layer_norm_eps),
@@ -430,19 +385,6 @@ class TemporalContextEncoder(nn.Module):
         )
         self.output_norm = nn.LayerNorm(hidden_size, eps=layer_norm_eps)
 
-        if self.encoder_type == "transformer":
-            self.sequence_encoder = nn.TransformerEncoderLayer(
-                d_model=hidden_size,
-                nhead=max(1, num_heads),
-                dim_feedforward=hidden_size * 4,
-                dropout=dropout_prob,
-                activation="gelu",
-                batch_first=True,
-                norm_first=True,
-            )
-        else:
-            self.sequence_encoder = None
-
     def forward(
         self,
         item_emb: torch.Tensor,
@@ -451,8 +393,6 @@ class TemporalContextEncoder(nn.Module):
         valid_time_mask: torch.Tensor,
     ) -> torch.Tensor:
         context = self.input_proj(torch.cat([item_emb, behavior_emb, time_feature], dim=-1))
-        if self.sequence_encoder is not None:
-            context = self.sequence_encoder(context)
         context = self.output_norm(context)
         return context * valid_time_mask.to(context.dtype)
 
@@ -470,7 +410,6 @@ class TemporalFeedbackAdaptation(nn.Module):
         layer_norm_eps: float = 1e-12,
         dropout_prob: float = 0.0,
         context_encoder_type: str = "mlp",
-        num_heads: int = 1,
         conditioning_mode: str = "full",
     ):
         super().__init__()
@@ -491,7 +430,6 @@ class TemporalFeedbackAdaptation(nn.Module):
             layer_norm_eps=layer_norm_eps,
             dropout_prob=dropout_prob,
             encoder_type=context_encoder_type,
-            num_heads=num_heads,
         )
         self.modulator = nn.Sequential(
             nn.Linear(hidden_size * 4, hidden_size),

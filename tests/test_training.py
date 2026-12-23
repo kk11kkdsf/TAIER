@@ -1,5 +1,5 @@
 import json
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 from pathlib import Path
 import subprocess
@@ -62,6 +62,27 @@ class TrainingTests(unittest.TestCase):
                      patch.object(main,'check_output_path'), redirect_stdout(io.StringIO()):
                     with self.assertRaises(StopBeforeData):
                         main.main()
+
+    def test_retired_options_are_not_public_choices(self):
+        import main
+        for option, value in (
+            ('--early_fusion_type', 'concat'), ('--time_fusion', 'gate'),
+            ('--time_model_type', 'user'), ('--time_integration_stage', 'mid'),
+            ('--time_integration_stage', 'both'), ('--tfa_context_encoder', 'transformer'),
+            ('--contrast_type', 'Hybrid'), ('--seq_representation_type', 'mean'),
+        ):
+            with patch.object(sys, 'argv', ['main.py', option, value]), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as err:
+                    main.main()
+                self.assertEqual(err.exception.code, 2)
+
+    def test_legacy_checkpoint_name_is_preserved(self):
+        from model.model import TAIER
+        with test_workdir() as directory:
+            config = toy_config(directory, seq_representation_type='mean')
+            old_name = TAIER(config).save_path
+            del config['seq_representation_type']
+            self.assertEqual(TAIER(config).save_path, old_name)
 
     def test_registry_uses_completed_job_checkpoint_only(self):
         from model.model import TAIER

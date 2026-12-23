@@ -18,7 +18,7 @@ time_module: tfa
 max_time: 600
 time_fusion: add
 time_model_type: interval
-time_integration_stage: early # early, mid, both, none
+time_integration_stage: early # early or none
 time_bucket_boundaries: [0, 60, 600, 3600, 21600, 86400]
 tfa_alpha: 0.1
 tfa_gate_bias: -2.0

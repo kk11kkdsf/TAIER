@@ -63,6 +63,8 @@ class BasicModel(nn.Module):
             operational_keys = {'do_eval', 'checkpoint_path', 'config_files', 'output_dir',
                                 'run_dir', 'cuda_condition', 'no'}
             identity_config = {key: value for key, value in config.items() if key not in operational_keys}
+            # Preserve the filename hash of existing paper checkpoints.
+            identity_config.setdefault('seq_representation_type', 'mean')
             encoded = json.dumps(identity_config, sort_keys=True, default=str).encode('utf-8')
             config_hash = hashlib.sha256(encoded).hexdigest()[:12]
             tag = config['experiment_tag']
@@ -110,37 +112,20 @@ class GatedFusion(nn.Module):
         feat2_weighted = b * weights[..., 1].unsqueeze(-1)  # [B, L, D]
         output = feat1_weighted + feat2_weighted
         return output
-class GatedFusion1(nn.Module):
-    def __init__(self, input_dim):
-        super(GatedFusion1, self).__init__()
-        self.gate_layer = nn.Linear(2 * input_dim, input_dim)
-
-    def forward(self, a, b):
-        concat = torch.cat([a, b], dim=-1)
-        gate = torch.sigmoid(self.gate_layer(concat))
-        output = gate * a + (1 - gate) * b
-        return output
 class EarlyModel(nn.Module):
     def __init__(self,config):
         super(EarlyModel, self).__init__()
         self.fusion_type = config['early_fusion_type']
         self.hidden_dims = config['hidden_dims']
-        if self.fusion_type == 'concat':
-            self.fusion_layer = MLP(config)
-        elif self.fusion_type == 'gate':
-            self.fusion_layer = GatedFusion(self.hidden_dims)
+        if self.fusion_type != 'gate':
+            raise ValueError('Early item-behavior fusion uses gate')
+        self.fusion_layer = GatedFusion(self.hidden_dims)
         self.transformer = Transformer_early(config)
         self.LayerNorm = nn.LayerNorm(self.hidden_dims, eps=config.get('layer_norm_eps', 1e-12))
         self.emb_dropout=nn.Dropout(p=config['dropout'])
     def forward(self,u,item_emb,bs_emb,pos_emb,tbs_emb,attn_mask,
                 time_seq=None,time_fusion=None,time_model_type='interval'):
-        if self.fusion_type == 'concat':
-            hidden_states = torch.cat((item_emb,bs_emb),dim=-1)
-            hidden_states=self.fusion_layer(hidden_states)
-        elif self.fusion_type == 'gate':
-            hidden_states=self.fusion_layer(item_emb,bs_emb)
-        else:
-            hidden_states=item_emb+bs_emb
+        hidden_states=self.fusion_layer(item_emb,bs_emb)
         hidden_states=hidden_states+pos_emb
         hidden_states=self.LayerNorm(hidden_states)
         hidden_states=self.emb_dropout(hidden_states)
@@ -169,30 +154,32 @@ class TAIER(BasicModel):
         if self.time_module not in {'tsape', 'tfa'}:
             raise ValueError("time_module must be one of: tsape, tfa")
         self.time_model_type = config.get('time_model_type', 'interval')
+        if self.time_model_type != 'interval':
+            raise ValueError('Time inputs must be adjacent intervals')
         self.time_integration_stage = config.get('time_integration_stage', 'early').lower()
-        if self.time_integration_stage not in {'early', 'mid', 'both', 'none'}:
-            raise ValueError("time_integration_stage must be one of: early, mid, both, none")
+        if self.time_integration_stage not in {'early', 'none'}:
+            raise ValueError('time_integration_stage must be early or none')
         time_fusion_kwargs = dict(
             hidden_size=self.hidden_dims,
-            max_time=config.get('max_time', config.get('time_max', 3000.0)),
+            max_time=config.get('max_time', 3000.0),
             layer_norm_eps=config.get('layer_norm_eps', 1e-12),
             initializer_range=config.get('initializer_range', self.init_std),
             dropout_prob=config.get('time_dropout', 0.0),
             fusion=config.get('time_fusion', 'add'),
         )
         self.time_fusion_early = TimeAwareFusion(**time_fusion_kwargs)
+        # Preserve the original initialization order and checkpoint layout.
         self.time_fusion_mid = TimeAwareFusion(**time_fusion_kwargs)
         # Preserve registered submodule names for checkpoint compatibility.
         self.tc_bim = TemporalFeedbackAdaptation(
             hidden_size=self.hidden_dims,
-            max_time=config.get('max_time', config.get('time_max', 3000.0)),
+            max_time=config.get('max_time', 3000.0),
             boundaries=config.get('time_bucket_boundaries', [0, 60, 600, 3600, 21600, 86400]),
             alpha=config.get('tfa_alpha', 0.1),
             gate_bias=config.get('tfa_gate_bias', -2.0),
             layer_norm_eps=config.get('layer_norm_eps', 1e-12),
             dropout_prob=config.get('time_dropout', 0.0),
             context_encoder_type=config.get('tfa_context_encoder', 'mlp'),
-            num_heads=config.get('transformer_num_heads', config.get('num_heads', 1)),
             conditioning_mode=config.get('tfa_conditioning', 'full'),
         )
         self.use_joint_bias = config.get('use_joint_bias', False)
@@ -202,8 +189,6 @@ class TAIER(BasicModel):
         if self.iega_evidence != 'off':
             if not self.use_joint_bias:
                 raise ValueError('Interval evidence requires joint relation bias')
-            if self._use_time_at('mid'):
-                raise ValueError('Keep TFA/TSAPE at early or none for this controlled extension')
         self.dynamic_behavior_intensity = None
         if self.use_joint_bias:
             self.dynamic_behavior_intensity = JointRelationBias(
@@ -241,7 +226,7 @@ class TAIER(BasicModel):
             return False
         if self.time_integration_stage == 'none':
             return False
-        return self.time_integration_stage == stage or self.time_integration_stage == 'both'
+        return self.time_integration_stage == stage
 
     def _use_tsape_at(self, stage):
         return self.time_module == 'tsape' and self._use_time_at(stage)
@@ -254,11 +239,6 @@ class TAIER(BasicModel):
         bs_factors = nn.Softmax(dim=-1)(batch_u_factors * bs_seqs)
         behavior_set_embedding = torch.matmul(bs_factors, self.behavior_emb.weight[1:, :].unsqueeze(0))
         return behavior_set_embedding
-    def set2emb_no_personalized(self, bs_seqs):
-        
-        behavior_set_embedding = torch.matmul(bs_seqs,
-                                      self.behavior_emb.weight[1:, :].unsqueeze(0))
-        return behavior_set_embedding
     
     def seqsEncoding(self,input_seq,time_seq=None):
         position_ids = torch.arange(self.maxlen, dtype=torch.long,
@@ -269,12 +249,6 @@ class TAIER(BasicModel):
         seq_emb = item_embeddings + position_embeddings
         seq_emb = self.emb_layernorm(seq_emb)
         seq_emb = self.emb_dropout(seq_emb)
-        if self._use_tsape_at('mid') and time_seq is not None and torch.any(time_seq >= 0):
-            seq_emb = self.time_fusion_mid(
-                seq_emb,
-                time_seq.float(),
-                model_type=self.time_model_type,
-            )
         # (b, L, d)
         return seq_emb,item_embeddings,position_embeddings
 

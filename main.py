@@ -49,7 +49,7 @@ def main():
     parser.add_argument("--num_blocks", type=int, help="num of blocks")
     parser.add_argument("--hidden_dims", type=int, help="hidden dims")
     
-    parser.add_argument("--early_fusion_type", type=str, help="early fusion")
+    parser.add_argument("--early_fusion_type", choices=["gate"], help="Early item-behavior fusion")
     parser.add_argument("--transformer_num_heads", type=int, help="num of attention heads")
     parser.add_argument("--transformer_num_blocks", type=int, help="num of blocks")
     parser.add_argument("--transformer_dropout", type=float, help="dropout")
@@ -59,14 +59,14 @@ def main():
     parser.add_argument("--use_time", type=str2bool, nargs="?", const=True, help="use time-aware module")
     parser.add_argument("--max_time", type=float, help="max clipped time interval")
     parser.add_argument("--time_module", type=str, choices=["tsape", "tfa"], help="time module")
-    parser.add_argument("--time_fusion", type=str, choices=["add", "gate"], help="TSAPE fusion type")
-    parser.add_argument("--time_model_type", type=str, help="time sequence type")
-    parser.add_argument("--time_integration_stage", type=str, choices=["early", "mid", "both", "none"], help="time integration stage")
+    parser.add_argument("--time_fusion", choices=["add"], help="TSAPE fusion type")
+    parser.add_argument("--time_model_type", choices=["interval"], help="time sequence type")
+    parser.add_argument("--time_integration_stage", choices=["early", "none"], help="time integration stage")
     parser.add_argument("--time_dropout", type=float, help="dropout for time modules")
     parser.add_argument("--time_bucket_boundaries", type=parse_float_list, help="comma-separated TFA bucket boundaries")
     parser.add_argument("--tfa_alpha", type=float, help="TFA modulation amplitude")
     parser.add_argument("--tfa_gate_bias", type=float, help="TFA gate bias")
-    parser.add_argument("--tfa_context_encoder", type=str, choices=["mlp", "transformer"], help="TFA context encoder")
+    parser.add_argument("--tfa_context_encoder", choices=["mlp"], help="TFA context encoder")
     parser.add_argument("--tfa_conditioning", choices=["full", "time_only", "constant_time"],
                         help="TFA conditioning ablation (default: full)")
     parser.add_argument('--mechanism_control', choices=['none', 'causal_time', 'semantic_capacity', 'base_relation', 'matched_prefix'])
@@ -100,14 +100,13 @@ def main():
     parser.add_argument("--patience", type=int, help="early stopping patience")
 
     #loss args
-    parser.add_argument("--contrast_type", type=str, default="Hybrid", help="contrast type")
+    parser.add_argument("--contrast_type", choices=["InstanceCL"], default="InstanceCL", help="instance contrastive learning")
     parser.add_argument("--rec_weight", type=float, default=1.0, help="rec weight")
 
     parser.add_argument("--cf_weight", type=float, default=0.1, help="cf weight")
     parser.add_argument("--temperature", type=float, default=0.01, help="temperature")
 
     #representation args
-    parser.add_argument("--seq_representation_type", type=str, default="mean", help="seq representation type")
     parser.add_argument("--seq_representation_instancecl_type", type=str, default="concat", help="seq representation type")
 
 
@@ -177,20 +176,5 @@ def main():
         trainer.train()
     if hasattr(model, 'export_control_diagnostics'):
         model.export_control_diagnostics(config_dict['run_dir'])
-    if config_dict.get('iega_evidence', 'off') != 'off':
-        diagnostics = {key: float(value.cpu()) for key, value in
-                       model.dynamic_behavior_intensity.interval_evidence.last_diagnostics.items()}
-        diagnostics['scope'] = 'last_forward_batch_only_not_dataset_average'
-        if config_dict.get('run_dir'):
-            diagnostic_dir = Path(config_dict['run_dir'])
-            diagnostic_dir.mkdir(parents=True, exist_ok=True)
-            (diagnostic_dir / 'interval_diagnostics.json').write_text(
-                json.dumps(diagnostics, indent=2), encoding='utf-8')
-            evidence = model.dynamic_behavior_intensity.interval_evidence
-            parameters = dict(readout=evidence.readout.detach().cpu().tolist())
-            parameters['original_head_scales'] = (model.dynamic_behavior_intensity.alpha_max *
-                model.dynamic_behavior_intensity.raw_head_scale.detach().tanh()).cpu().tolist()
-            (diagnostic_dir / 'interval_parameters.json').write_text(
-                json.dumps(parameters, indent=2), encoding='utf-8')
 if __name__ == '__main__':
     main()

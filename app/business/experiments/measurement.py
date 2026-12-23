@@ -104,6 +104,7 @@ def benchmark(dataset,output,cpu=False,batch_size=256,warmup=20,steps=100,rounds
             active=sum(p.numel() for p in model.parameters() if p.requires_grad and p.grad is not None)
             total=sum(p.numel() for p in model.parameters())
             epoch_seconds=None
+            # Keep the original first-round training trajectory before inference timing.
             if repeat==0 and measure_epoch:
                 synchronize(device);started=time.perf_counter()
                 for batch in loader:

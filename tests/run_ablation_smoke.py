@@ -60,6 +60,8 @@ def main():
             result = subprocess.run(command, cwd=work, env=environment(2023), stdout=handle, stderr=subprocess.STDOUT)
         text = (work / 'console.log').read_text(encoding='utf-8', errors='replace')
         passed = result.returncode == 0 and 'Final Test Metrics:' in text
+        passed = passed and not any((work / 'logs' / name).exists() for name in
+                                    ('interval_diagnostics.json', 'interval_parameters.json'))
         if passed:
             first = json.loads((work / 'logs/test_metrics_full_precision.json').read_text(encoding='utf-8'))
             checkpoint = next((work / 'checkpoints').glob('*.pth'))

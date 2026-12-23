@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from utils import *
 import torch.nn.functional as F
-from module import NCELoss,PCLoss
+from module import NCELoss
 class Trainer:
     def __init__(self, model, train_dataloader,valid_dataloader, test_dataloader, config):
         self.user_num = config['user_num']
@@ -38,9 +38,8 @@ class Trainer:
         self.test_item_mask = self.generate_test_item_mask()
         self.print_out_epoch = 0
         self.cf_criterion = NCELoss(self.config)
-        self.pcl_criterion = PCLoss(self.config)
         
-    def _instance_cl_one_pair_contrastive_learning(self, inputs,intent_ids=None):
+    def _instance_cl_one_pair_contrastive_learning(self, inputs):
         id_tensors,aug_tensors = inputs 
         (uid, input_item, input_bs, input_time,
                      target_item, target_bs, target_neg, ground_truth) = id_tensors
@@ -61,7 +60,7 @@ class Trainer:
         batch_size = concat_cur_bs.shape[0] // 2
         cl_output_slice = torch.split(cl_sequence_flatten, batch_size)
 
-        cl_loss = self.cf_criterion(cl_output_slice[0], cl_output_slice[1], intent_ids=None)
+        cl_loss = self.cf_criterion(cl_output_slice[0], cl_output_slice[1])
         return cl_loss
     
 
